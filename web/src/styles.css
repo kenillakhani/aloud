@@ -1,0 +1,157 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --bg: #f6f5f2;
+  --surface: #ffffff;
+  --surface-2: #f0efeb;
+  --border: #e3e1db;
+  --text: #16151a;
+  --text-2: #4b4a52;
+  --muted: #7a7985;
+  --accent: #6d5ce8;
+  --accent-soft: #ece9fd;
+  --accent-fg: #ffffff;
+  --good: #1a8a5a;
+  --good-soft: #e3f4ec;
+  --warn: #b26b00;
+  --warn-soft: #fbf0dc;
+  --bad: #c9403f;
+  --bad-soft: #fbe7e6;
+  --chart-1: #2a78d6;
+  --grid: #e8e6e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --bg: #0e0f13;
+    --surface: #16181e;
+    --surface-2: #1d2028;
+    --border: #2a2e38;
+    --text: #eceef3;
+    --text-2: #b7bcc8;
+    --muted: #8a90a0;
+    --accent: #8b7cf6;
+    --accent-soft: #231f3d;
+    --accent-fg: #ffffff;
+    --good: #3fcf8e;
+    --good-soft: #13291f;
+    --warn: #f0b252;
+    --warn-soft: #2d2412;
+    --bad: #f07373;
+    --bad-soft: #321a1b;
+    --chart-1: #3987e5;
+    --grid: #252933;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0e0f13;
+  --surface: #16181e;
+  --surface-2: #1d2028;
+  --border: #2a2e38;
+  --text: #eceef3;
+  --text-2: #b7bcc8;
+  --muted: #8a90a0;
+  --accent: #8b7cf6;
+  --accent-soft: #231f3d;
+  --accent-fg: #ffffff;
+  --good: #3fcf8e;
+  --good-soft: #13291f;
+  --warn: #f0b252;
+  --warn-soft: #2d2412;
+  --bad: #f07373;
+  --bad-soft: #321a1b;
+  --chart-1: #3987e5;
+  --grid: #252933;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--border);
+  --color-ink: var(--text);
+  --color-ink-2: var(--text-2);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-fg: var(--accent-fg);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: "Fraunces", Georgia, serif;
+}
+
+html, body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 10px;
+  padding: 0.55rem 1rem;
+  font-weight: 500;
+  font-size: 0.9rem;
+  transition: background 0.15s, opacity 0.15s, transform 0.05s;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn:active { transform: translateY(1px); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-primary { background: var(--accent); color: var(--accent-fg); }
+.btn-primary:hover:not(:disabled) { filter: brightness(1.08); }
+.btn-ghost { background: transparent; color: var(--text-2); border: 1px solid var(--border); }
+.btn-ghost:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+
+.input {
+  width: 100%;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.6rem 0.8rem;
+  color: var(--text);
+  font-size: 0.95rem;
+  outline: none;
+}
+.input:focus { border-color: var(--accent); }
+
+.eyebrow {
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+@keyframes pulse-ring {
+  0% { transform: scale(1); opacity: 0.55; }
+  100% { transform: scale(1.7); opacity: 0; }
+}
+.pulse-ring { animation: pulse-ring 1.6s ease-out infinite; }
+
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.fade-up { animation: fade-up 0.35s ease-out both; }
+
+.mark-filler { background: var(--warn-soft); color: var(--warn); border-radius: 4px; padding: 0 2px; }
+.mark-hedge { text-decoration: underline wavy var(--muted); text-underline-offset: 3px; }
+.mark-evidence { background: var(--bad-soft); border-radius: 4px; padding: 0 2px; }

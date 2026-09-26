@@ -1,0 +1,84 @@
+import type {
+  AppConfig,
+  CreateSessionRequest,
+  Dashboard,
+  Phrase,
+  Profile,
+  ProgressData,
+  Session,
+  SessionSummary,
+  Turn,
+} from "../../../shared/types";
+import type { ClientVoiceActivity } from "../../../shared/metrics";
+
+async function req<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`/api${path}`, {
+    ...init,
+    headers: init?.body && !(init.body instanceof FormData) ? { "Content-Type": "application/json", ...init?.headers } : init?.headers,
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error((body as { error?: string }).error ?? `Request failed (${res.status})`);
+  }
+  return res.json() as Promise<T>;
+}
+
+const post = <T>(path: string, body?: unknown) => req<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
+
+export const api = {
+  config: () => req<AppConfig>("/config"),
+  profile: () => req<Profile>("/profile"),
+  saveProfile: (p: Partial<Profile>) => req<Profile>("/profile", { method: "PUT", body: JSON.stringify(p) }),
+  dashboard: () => req<Dashboard>("/dashboard"),
+  progress: () => req<ProgressData>("/progress"),
+  sessions: () => req<SessionSummary[]>("/sessions"),
+  session: (id: string) => req<Session>(`/sessions/${id}`),
+  createSession: (r: CreateSessionRequest) => post<Session>("/sessions", r),
+  abandon: (id: string) => req<{ ok: true }>(`/sessions/${id}`, { method: "DELETE" }),
+  complete: (id: string) => post<Session>(`/sessions/${id}/complete`),
+  retry: (id: string, turnIndex?: number) => post<Session>(`/sessions/${id}/retry`, { turnIndex }),
+  phrases: () => req<Phrase[]>("/phrases"),
+  savePhrase: (phrase: string, useWhen: string, sessionId?: string) => post<{ ok: true }>("/phrases", { phrase, useWhen, sessionId }),
+  deletePhrase: (id: number) => req<{ ok: true }>(`/phrases/${id}`, { method: "DELETE" }),
+  reset: () => post<{ ok: true }>("/reset", { confirm: "RESET" }),
+
+  submitTurn: (id: string, data: { audio?: Blob; text: string; vad?: ClientVoiceActivity; typed?: boolean }) => {
+    const form = new FormData();
+    if (data.audio && data.audio.size) form.append("audio", new File([data.audio], "turn.webm", { type: data.audio.type || "audio/webm" }));
+    form.append("text", data.text);
+    if (data.vad) form.append("vad", JSON.stringify(data.vad));
+    if (data.typed) form.append("typed", "1");
+    return req<Turn>(`/sessions/${id}/turns`, { method: "POST", body: form });
+  },
+
+  /** Streams the counterpart's reply. Calls onDelta for each text chunk. */
+  async reply(id: string, onDelta: (text: string) => void): Promise<{ ended: boolean; turn: Turn | null }> {
+    const res = await fetch(`/api/sessions/${id}/reply`, { method: "POST" });
+    if (!res.ok || !res.body) throw new Error(`Reply failed (${res.status})`);
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      let sep: number;
+      while ((sep = buf.indexOf("\n\n")) >= 0) {
+        const chunk = buf.slice(0, sep);
+        buf = buf.slice(sep + 2);
+        const event = /^event: (.*)$/m.exec(chunk)?.[1];
+        const data = chunk
+          .split("\n")
+          .filter((l) => l.startsWith("data:"))
+          .map((l) => l.slice(5).trimStart())
+          .join("\n");
+        if (!data) continue;
+        const payload = JSON.parse(data);
+        if (event === "delta") onDelta(payload.text);
+        else if (event === "done") return payload;
+        else if (event === "error") throw new Error(payload.error);
+      }
+    }
+    throw new Error("Reply stream ended unexpectedly");
+  },
+};

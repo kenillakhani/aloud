@@ -1,0 +1,104 @@
+import { Link } from "react-router";
+import { LineChart, RotateCcw } from "lucide-react";
+import { api } from "../lib/api";
+import { useLoad } from "../lib/hooks";
+import { levelKeyLabel } from "../lib/format";
+import { SkillBars, TrendChart } from "../components/charts";
+import { EmptyState, ErrorBox, LevelBadge, Section, Spinner, Trend } from "../components/ui";
+import { CATEGORIES, DRILL_TYPES, type Level } from "../../../shared/scenarios";
+import { skillById } from "../../../shared/skills";
+
+export default function Progress() {
+  const { data, error, loading, reload } = useLoad(() => api.progress());
+  if (loading && !data) return <Spinner label="Loading progress…" />;
+  if (error || !data) return <ErrorBox message={error ?? "Failed"} onRetry={reload} />;
+  if (!data.sessions.length)
+    return <EmptyState icon={LineChart} title="No sessions yet" body="Complete your calibration workout and your progress will start showing up here." action={<Link to="/" className="btn btn-primary">Go to today</Link>} />;
+
+  const main = data.sessions.filter((s) => s.mode !== "retry");
+  const pts = (key: "score" | "fillersPerMin" | "latency" | "wpm") =>
+    main.filter((s) => s[key] !== null).map((s) => ({ x: s.date, y: s[key] as number, label: `${s.title} · ${new Date(s.date).toLocaleDateString()}` }));
+  const levelKeys = [...CATEGORIES.map((c) => c.id as string), ...DRILL_TYPES.map((d) => `drill:${d.id}`)].filter((k) => data.levels[k]);
+
+  return (
+    <div className="space-y-8 fade-up">
+      <header>
+        <h1 className="font-display text-3xl text-ink">Progress</h1>
+        <p className="mt-1 text-ink-2">
+          {main.length} sessions · {data.retryStats.attempts} retries ({data.retryStats.fixed} fixed on the spot)
+        </p>
+      </header>
+
+      <Section eyebrow="Trends" title="Is it getting better?">
+        <div className="grid gap-3 md:grid-cols-2">
+          <TrendChart title="Overall score" points={pts("score")} domain={[0, 10]} target={{ value: 7, label: "solid professional" }} />
+          <TrendChart title="Fillers per minute" points={pts("fillersPerMin")} unit="/min" target={{ value: 2, label: "polished" }} lowerIsBetter />
+          <TrendChart title="Time to first word" points={pts("latency")} unit="s" target={{ value: 2, label: "confident start" }} lowerIsBetter />
+          <TrendChart title="Speaking pace" points={pts("wpm")} unit=" wpm" target={{ value: 140, label: "conversational" }} />
+        </div>
+      </Section>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Section eyebrow="Skills" title="Current ratings">
+          <div className="card p-5">
+            <SkillBars ratings={data.ratings} />
+            <p className="mt-4 text-xs text-muted">0–100. The tick at 70 marks a solid professional. Arrows compare your last three scores with the three before.</p>
+          </div>
+        </Section>
+
+        <div className="space-y-6">
+          <Section eyebrow="Patterns" title="Recurring weaknesses">
+            {data.weaknesses.length ? (
+              <div className="card divide-y divide-line">
+                {data.weaknesses.slice(0, 10).map((w) => (
+                  <div key={w.tag} className="px-4 py-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-sm font-medium text-ink">{w.label}</span>
+                      <Trend trend={w.trend} />
+                    </div>
+                    <div className="mt-0.5 flex justify-between gap-3 text-xs text-muted">
+                      <span>{skillById[w.skill].label}</span>
+                      <span>
+                        {w.recentCount} of last 5 sessions · {w.count} total
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs text-ink-2">{w.tip}</p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-muted">Nothing recurring yet.</p>
+            )}
+          </Section>
+
+          <Section eyebrow="Difficulty" title="Your levels">
+            <div className="card divide-y divide-line">
+              {levelKeys.length ? (
+                levelKeys.map((k) => (
+                  <div key={k} className="flex items-center justify-between px-4 py-2.5 text-sm">
+                    <span className="text-ink-2">{levelKeyLabel(k)}</span>
+                    <LevelBadge level={data.levels[k] as Level} />
+                  </div>
+                ))
+              ) : (
+                <p className="p-4 text-sm text-muted">Everything starts at L2. Three strong sessions in a row levels you up.</p>
+              )}
+            </div>
+          </Section>
+
+          <div className="card flex items-center gap-4 p-4">
+            <RotateCcw className="size-5 text-accent" />
+            <div className="text-sm">
+              <div className="font-medium text-ink">Retry loop</div>
+              <div className="text-ink-2">
+                {data.retryStats.attempts
+                  ? `${Math.round(((data.retryStats.fixed + data.retryStats.partly * 0.5) / data.retryStats.attempts) * 100)}% success on retries. Retrying straight after feedback is where habits change.`
+                  : "You haven't used retries yet — they're the fastest way to change a habit."}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

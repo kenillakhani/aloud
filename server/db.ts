@@ -1,0 +1,114 @@
+import fs from "node:fs";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { config } from "./config";
+
+fs.mkdirSync(config.dataDir, { recursive: true });
+
+export const db = new DatabaseSync(process.env.COACH_DB ?? path.join(config.dataDir, "coach.db"));
+db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS profile (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  data TEXT NOT NULL,
+  focus_set_session_count INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  id TEXT PRIMARY KEY,
+  mode TEXT NOT NULL,
+  category TEXT,
+  scenario_id TEXT,
+  drill_type TEXT,
+  difficulty INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  brief TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active',
+  parent_id TEXT,
+  workout_item TEXT,
+  overall_score REAL,
+  analysis TEXT,
+  retry_eval TEXT,
+  metrics TEXT,
+  level_change TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  completed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS sessions_created ON sessions(created_at);
+CREATE TABLE IF NOT EXISTS turns (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  idx INTEGER NOT NULL,
+  role TEXT NOT NULL,
+  text TEXT NOT NULL,
+  metrics TEXT,
+  stt_source TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(session_id, idx)
+);
+CREATE TABLE IF NOT EXISTS skill_ratings (
+  skill TEXT PRIMARY KEY,
+  rating REAL NOT NULL,
+  reps INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS skill_scores (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  skill TEXT NOT NULL,
+  score REAL NOT NULL,
+  difficulty INTEGER NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS weakness_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  tag TEXT NOT NULL,
+  skill TEXT NOT NULL,
+  severity TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS levels (
+  key TEXT PRIMARY KEY,
+  level INTEGER NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS phrases (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  phrase TEXT NOT NULL UNIQUE,
+  use_when TEXT NOT NULL,
+  session_id TEXT,
+  practiced INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS workouts (
+  date TEXT PRIMARY KEY,
+  plan TEXT NOT NULL
+);
+`);
+
+type Row = Record<string, unknown>;
+
+export function all<T = Row>(sql: string, ...params: (string | number | null)[]): T[] {
+  return db.prepare(sql).all(...params) as T[];
+}
+export function get<T = Row>(sql: string, ...params: (string | number | null)[]): T | undefined {
+  return db.prepare(sql).get(...params) as T | undefined;
+}
+export function run(sql: string, ...params: (string | number | null)[]) {
+  return db.prepare(sql).run(...params);
+}
+export function tx<T>(fn: () => T): T {
+  db.exec("BEGIN");
+  try {
+    const out = fn();
+    db.exec("COMMIT");
+    return out;
+  } catch (e) {
+    db.exec("ROLLBACK");
+    throw e;
+  }
+}
+
+export const json = <T>(s: unknown): T | null => (typeof s === "string" && s ? (JSON.parse(s) as T) : null);

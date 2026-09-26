@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type Anthropic from "@anthropic-ai/sdk";
 import { all, get, json, run } from "../db";
-import { CoachError, llmReady, streamReply, structured, text } from "../llm";
+import { CoachError, llmReady, prewarmReply, releaseReply, streamReply, structured, text } from "../llm";
 import { computeMetrics, aggregateMetrics, type ClientVoiceActivity, type SpeechMetrics, type TimedWord } from "../../shared/metrics";
 import {
   CATEGORIES,
@@ -376,6 +376,21 @@ export function nextReplyPlan(session: Session): "reply" | "end" {
   return userTurns >= MAX_USER_TURNS ? "end" : "reply";
 }
 
+function replySystem(session: Session): string {
+  return session.mode === "drill" ? drillFollowUpSystem(session.brief, session.difficulty) : counterpartSystem(session.brief, session.difficulty, getProfile());
+}
+
+/**
+ * Called when the user starts answering: gets the counterpart's reply process
+ * ready while they speak (only matters for the Claude Code provider).
+ */
+export function prewarmCounterpart(sessionId: string) {
+  const session = loadSession(sessionId);
+  if (session.status !== "active" || session.mode === "retry") return;
+  if (session.mode === "drill" && (session.brief.drill?.followUps ?? 0) === 0) return;
+  prewarmReply(sessionId, replySystem(session), "low");
+}
+
 function toMessages(turns: Turn[]): Anthropic.Beta.BetaMessageParam[] {
   const msgs: Anthropic.Beta.BetaMessageParam[] = [];
   if (turns[0]?.role === "counterpart") msgs.push({ role: "user", content: "(The conversation begins. You speak first.)" });
@@ -393,11 +408,9 @@ export async function* streamCounterpart(sessionId: string): AsyncGenerator<stri
   if (session.turns.at(-1)?.role !== "user") throw new CoachError("Waiting for your response first.", 409);
   if (nextReplyPlan(session) === "end") return { ended: true, turn: null };
 
-  const profile = getProfile();
-  const system = session.mode === "drill" ? drillFollowUpSystem(session.brief, session.difficulty) : counterpartSystem(session.brief, session.difficulty, profile);
   let full = "";
   let sent = 0;
-  const gen = streamReply({ system, messages: toMessages(session.turns), effort: "low", maxTokens: 3000 });
+  const gen = streamReply({ system: replySystem(session), messages: toMessages(session.turns), effort: "low", maxTokens: 3000, warmSlot: sessionId });
   for await (const delta of gen) {
     full += delta;
     // Hold back anything that could be the start of the end marker.
@@ -549,6 +562,7 @@ export async function completeSession(sessionId: string): Promise<Session> {
   if (!userTurns.length) throw new CoachError("Say something first — there's nothing to analyse yet.", 409);
 
   run("UPDATE sessions SET status = 'analyzing' WHERE id = ?", sessionId);
+  releaseReply(sessionId);
   const metrics = aggregateMetrics(userTurns.filter((t) => t.metrics).map((t) => t.metrics!));
   try {
     if (session.mode === "retry") {
@@ -668,6 +682,7 @@ export function createRetry(sourceId: string, turnIndex?: number): Session {
 }
 
 export function abandonSession(sessionId: string) {
+  releaseReply(sessionId);
   const row = getRow(sessionId);
   const hasUser = get<{ n: number }>("SELECT COUNT(*) AS n FROM turns WHERE session_id = ? AND role = 'user'", sessionId)?.n ?? 0;
   if (row.status === "active" && !hasUser) run("DELETE FROM sessions WHERE id = ?", sessionId);

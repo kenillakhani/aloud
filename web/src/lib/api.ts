@@ -36,6 +36,7 @@ export const api = {
   createSession: (r: CreateSessionRequest) => post<Session>("/sessions", r),
   abandon: (id: string) => req<{ ok: true }>(`/sessions/${id}`, { method: "DELETE" }),
   complete: (id: string) => post<Session>(`/sessions/${id}/complete`),
+  prewarm: (id: string) => post<{ ok: true }>(`/sessions/${id}/prewarm`).catch(() => undefined),
   retry: (id: string, turnIndex?: number) => post<Session>(`/sessions/${id}/retry`, { turnIndex }),
   phrases: () => req<Phrase[]>("/phrases"),
   savePhrase: (phrase: string, useWhen: string, sessionId?: string) => post<{ ok: true }>("/phrases", { phrase, useWhen, sessionId }),

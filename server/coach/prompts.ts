@@ -130,7 +130,7 @@ export const GENERATOR_SYSTEM = `You design realistic speaking practice for a pr
 
 export const MEMORY_SYSTEM = `You maintain a communication coach's private notes about one learner. The notes are read before every future session so the coach remembers them — like a personal trainer's notebook.
 
-Write at most 180 words, plain text, no headings. Cover: recurring patterns (with evidence of frequency), what has improved, what to push on next, and anything notable about how they respond to pressure. Be concrete ("Buries the recommendation until the end — 4 of last 5 sessions"), never generic. Update and compress the previous notes; drop things that are no longer true.`;
+Write at most 180 words, plain text, no headings. Cover: recurring patterns (with evidence of frequency), what has improved, what to push on next, and anything notable about how they respond to pressure. Be concrete ("Buries the recommendation until the end — 4 of last 5 sessions"), never generic. Update and compress the previous notes; drop things that are no longer true. Refer to the learner by name or as "they" — never assume their gender.`;
 
 export function frameworkLine(id: keyof typeof FRAMEWORKS): string {
   const f = FRAMEWORKS[id];

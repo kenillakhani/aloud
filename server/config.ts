@@ -2,8 +2,15 @@ import path from "node:path";
 
 const env = process.env;
 
+// "api": Anthropic API key. "claude-code": your Claude subscription via the
+// official Agent SDK (runs your locally logged-in Claude Code). Auto-selects
+// the API when a key is present, otherwise Claude Code.
+const llmProvider: "api" | "claude-code" =
+  env.COACH_LLM === "api" || env.COACH_LLM === "claude-code" ? env.COACH_LLM : env.ANTHROPIC_API_KEY ? "api" : "claude-code";
+
 export const config = {
   port: Number(env.PORT ?? 8787),
+  llmProvider,
   dataDir: path.resolve(env.COACH_DATA_DIR ?? "data"),
   anthropicKey: env.ANTHROPIC_API_KEY ?? "",
   // Deliberately NOT read from ANTHROPIC_BASE_URL: tools like Claude Code set that

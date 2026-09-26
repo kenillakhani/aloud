@@ -110,6 +110,7 @@ export default function SessionPage({ config }: { config: AppConfig }) {
     } else stt.current = null;
     setElapsed(0);
     setPhase("listening");
+    void api.prewarm(id);
     const s = sessionRef.current!;
     const cap = s.brief.drill ? s.brief.drill.speakSeconds + 20 : MAX_TURN_SECONDS;
     if (timer.current) clearInterval(timer.current);
@@ -503,7 +504,7 @@ function statusText(phase: Phase, name: string, overTime: boolean) {
     case "ready":
       return "Press Space (or the mic) to answer.";
     case "finishing":
-      return "Your coach is reviewing the session…";
+      return "Your coach is reviewing the session — this usually takes 30–90 seconds…";
     default:
       return "";
   }

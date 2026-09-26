@@ -12,7 +12,7 @@ Practice → Speak → Analyse → One targeted fix → Retry that exact moment 
 
 ```bash
 npm install
-cp .env.example .env        # add ANTHROPIC_API_KEY (required) and DEEPGRAM_API_KEY (recommended)
+cp .env.example .env        # add DEEPGRAM_API_KEY (recommended); Claude uses your logged-in Claude Code by default
 npm run dev                 # web on http://localhost:5173, API on :8787
 ```
 
@@ -27,12 +27,18 @@ Production-style run: `npm run build && npm start`, then open http://localhost:8
 | `npm test` | Unit tests for the metrics and progression engine |
 | `npm run typecheck` | TypeScript across server, shared and web |
 
-### Keys
+### Claude: your subscription or an API key
 
-- **`ANTHROPIC_API_KEY`** (required): Claude runs the role-play counterparts, generates drills and scenarios, and does the coaching analysis. The default model is `claude-opus-5`; override it with `COACH_MODEL`.
-- **`DEEPGRAM_API_KEY`** (strongly recommended): Deepgram Nova-3 transcribes **verbatim**, keeping "um"/"uh" (most recognisers silently delete them), and returns word-level timings, so filler, pause, pace and latency measurements are accurate. The same key also gives the counterparts natural Aura-2 voices. Without it the app falls back to the browser's speech recognition and voices. That still works, but filler counts undercount.
+- **Your Claude Pro/Max subscription (default).** With no `ANTHROPIC_API_KEY` set, the app uses the official [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview), which runs your locally installed, logged-in Claude Code. Anthropic supports Agent SDK and `claude -p` use with a Claude plan, and it counts against your plan's usage limits ([support article](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)). Requirements: `claude` is installed and you've signed in once. The app runs Claude Code as a plain model: its own system prompt, no tools, no project settings, no saved sessions. While you're speaking, it pre-starts the next Claude Code process so the counterpart replies faster.
+- **An Anthropic API key (pay-as-you-go).** Set `ANTHROPIC_API_KEY` and the app calls the Messages API directly. That path adds server-side refusal fallbacks and prompt caching.
 
-The server reads `COACH_ANTHROPIC_BASE_URL`, not `ANTHROPIC_BASE_URL`. That way it doesn't inherit a proxy URL that tools like Claude Code set in your shell.
+Force one or the other with `COACH_LLM=claude-code` or `COACH_LLM=api`. The default model is `claude-opus-5`; change it with `COACH_MODEL`.
+
+The server ignores `ANTHROPIC_BASE_URL` and strips `ANTHROPIC_*` variables from the Claude Code subprocess. That way it uses your own login rather than a proxy that another tool set in your shell.
+
+### Speech: Deepgram (recommended)
+
+**`DEEPGRAM_API_KEY`**: Deepgram Nova-2 transcribes **verbatim**, keeping "um"/"uh" (most recognisers silently delete them), and returns word-level timings, so filler, pause, pace and latency measurements are accurate. The same key also gives the counterparts natural Aura-2 voices. New accounts get $200 of free credit. The app uses Nova-2 on purpose: in testing, Nova-3 ignored the `filler_words` option and removed the fillers. Without the key the app falls back to the browser's speech recognition and voices. That still works, but filler counts undercount.
 
 ## What's in it
 
@@ -84,7 +90,8 @@ Sentence-streamed TTS  ◀──────────── deltas ───�
 ```
 shared/   skills.ts (skills, weakness tags, frameworks) · scenarios.ts (library, difficulty, drills)
           metrics.ts (speech metrics) · types.ts (API types + analysis schemas)
-server/   index.ts (routes) · llm.ts (Claude client) · speech.ts (Deepgram STT/TTS) · db.ts (node:sqlite)
+server/   index.ts (routes) · llm.ts (Claude: API or subscription) · claude-code.ts (Agent SDK provider)
+          speech.ts (Deepgram STT/TTS) · db.ts (node:sqlite)
           coach/prompts.ts (all prompts) · coach/sessions.ts (session lifecycle, analysis, retries)
           engine/progression.ts (ratings, weaknesses, levels, focus, workouts) · engine/profile.ts
 web/src/  lib/audio.ts (mic + VAD + browser STT) · lib/voice.ts (streamed TTS) · lib/api.ts
@@ -94,9 +101,9 @@ tests/    metrics + progression unit tests
 
 Data lives in `data/coach.db` (SQLite). Export it from Settings as JSON.
 
-## Costs
+## Costs and speed
 
-Everything runs on your own keys. A typical day (a three-item workout plus a retry or two) makes about 15–25 Claude calls. Most of the spend is the `high`-effort analysis calls. To trade quality for cost, set `COACH_MODEL=claude-sonnet-5`.
+A typical day (a three-item workout plus a retry or two) makes about 15–25 Claude calls. On a subscription those count against your plan's usage limits. With an API key you pay per token, and most of the spend is the `high`-effort analysis calls. A full review takes about 30–90 seconds. With Claude Code, counterpart replies start in about 2–3 seconds. To trade quality for speed or usage, set `COACH_MODEL=claude-sonnet-5`.
 
 ## Limitations
 

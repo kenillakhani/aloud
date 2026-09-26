@@ -73,8 +73,11 @@ export default function SettingsPage({ config }: { config: AppConfig }) {
 
       <Section eyebrow="System" title="Engines">
         <div className="card space-y-2 p-5 text-sm">
-          <Row k="Coach model" v={`${config.model}${config.llmReady ? "" : " — API key missing"}`} />
-          <Row k="Speech recognition" v={config.stt === "deepgram" ? "Deepgram Nova-3 (verbatim, keeps fillers, word timings)" : "Browser (Chrome/Edge). Add DEEPGRAM_API_KEY for accurate filler & pause detection."} />
+          <Row
+            k="Coach model"
+            v={`${config.model} · ${config.llm === "claude-code" ? "your Claude subscription (via Claude Code)" : config.llmReady ? "Anthropic API key" : "API key missing"}`}
+          />
+          <Row k="Speech recognition" v={config.stt === "deepgram" ? "Deepgram Nova-2 (verbatim, keeps fillers, word timings)" : "Browser (Chrome/Edge). Add DEEPGRAM_API_KEY for accurate filler & pause detection."} />
           <Row k="Counterpart voice" v={config.tts === "deepgram" ? "Deepgram Aura-2" : "Browser voices"} />
         </div>
       </Section>

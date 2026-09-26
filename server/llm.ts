@@ -2,15 +2,10 @@ import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import type { z } from "zod";
 import { config } from "./config";
+import { CoachError } from "./errors";
+import { ccPrewarm, ccRelease, ccStreamReply, ccStructured, ccText } from "./claude-code";
 
-export class CoachError extends Error {
-  constructor(
-    message: string,
-    public status = 500,
-  ) {
-    super(message);
-  }
-}
+export { CoachError };
 
 let client: Anthropic | null = null;
 function getClient(): Anthropic {
@@ -19,7 +14,11 @@ function getClient(): Anthropic {
   return client;
 }
 
-export const llmReady = () => Boolean(config.anthropicKey);
+// "claude-code" is always considered ready: whether you're logged in is only
+// known when the first call runs, and that error says exactly what to do.
+export const llmReady = () => config.llmProvider === "claude-code" || Boolean(config.anthropicKey);
+const viaClaudeCode = () => config.llmProvider === "claude-code";
+const systemText = (s: System) => (typeof s === "string" ? s : s.map((b) => b.text).join("\n\n"));
 
 type Effort = "low" | "medium" | "high" | "xhigh" | "max";
 type System = string | Anthropic.Beta.BetaTextBlockParam[];
@@ -46,6 +45,7 @@ export async function structured<T extends z.ZodType>(opts: {
   effort: Effort;
   maxTokens?: number;
 }): Promise<z.infer<T>> {
+  if (viaClaudeCode()) return ccStructured({ system: systemText(opts.system), prompt: opts.prompt, schema: opts.schema, effort: opts.effort });
   try {
     const res = await getClient().beta.messages.parse({
       model: config.model,
@@ -67,6 +67,7 @@ export async function structured<T extends z.ZodType>(opts: {
 
 /** Plain text completion (used for coach memory notes). */
 export async function text(opts: { system: System; prompt: string; effort: Effort; maxTokens?: number }): Promise<string> {
+  if (viaClaudeCode()) return ccText({ system: systemText(opts.system), prompt: opts.prompt, effort: opts.effort });
   try {
     const res = await getClient().beta.messages.create({
       model: config.model,
@@ -97,7 +98,15 @@ export async function* streamReply(opts: {
   messages: Anthropic.Beta.BetaMessageParam[];
   effort: Effort;
   maxTokens?: number;
+  /** Claude Code only: reuse/pre-start a process for this conversation. */
+  warmSlot?: string;
 }): AsyncGenerator<string, string> {
+  if (viaClaudeCode()) {
+    const messages = opts.messages
+      .filter((m): m is typeof m & { role: "user" | "assistant" } => m.role === "user" || m.role === "assistant")
+      .map((m) => ({ role: m.role, content: typeof m.content === "string" ? m.content : "" }));
+    return yield* ccStreamReply({ system: systemText(opts.system), messages, effort: opts.effort, warmSlot: opts.warmSlot });
+  }
   let full = "";
   try {
     const stream = getClient().beta.messages.stream({
@@ -123,4 +132,12 @@ export async function* streamReply(opts: {
     translateError(err);
   }
   return full;
+}
+
+/** Start the next role-play reply's process early (Claude Code only; no-op for the API). */
+export function prewarmReply(slot: string, system: System, effort: Effort) {
+  if (viaClaudeCode()) ccPrewarm(slot, systemText(system), effort);
+}
+export function releaseReply(slot: string) {
+  if (viaClaudeCode()) ccRelease(slot);
 }

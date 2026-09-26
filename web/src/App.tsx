@@ -43,8 +43,8 @@ export default function App() {
     <Layout>
       {!boot.config.llmReady && (
         <div className="card mb-6 border-warn/40 bg-warn-soft p-4 text-sm text-ink">
-          <strong>Claude isn't configured.</strong> Add <code>ANTHROPIC_API_KEY</code> to <code>.env</code> and restart the server — the coach needs it to run
-          conversations and give feedback.
+          <strong>Claude isn't configured.</strong> Either remove <code>COACH_LLM=api</code> to use your Claude subscription through Claude Code, or add{" "}
+          <code>ANTHROPIC_API_KEY</code> to <code>.env</code>, then restart the server.
         </div>
       )}
       <Routes>

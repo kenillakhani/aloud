@@ -34,7 +34,7 @@ export default function Review() {
 
   if (error) return <ErrorBox message={error} />;
   if (!session) return <Spinner label="Loading…" />;
-  if (session.status === "analyzing") return <Spinner label="Your coach is reviewing the session…" />;
+  if (session.status === "analyzing") return <Spinner label="Your coach is reviewing the session — usually 30–90 seconds…" />;
   if (session.status === "active")
     return (
       <div className="card p-6">

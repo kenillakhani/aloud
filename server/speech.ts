@@ -15,7 +15,9 @@ export interface Transcription {
 export async function transcribe(audio: ArrayBuffer, mimeType: string, locale: string): Promise<Transcription> {
   if (!config.deepgramKey) throw new CoachError("Deepgram is not configured", 503);
   const params = new URLSearchParams({
-    model: "nova-3",
+    // Nova-2, not Nova-3: tested 2026-09 — Nova-3 ignores filler_words and
+    // strips "um"/"uh", which are exactly what this coach needs to count.
+    model: "nova-2",
     language: locale.startsWith("en") ? "en" : locale,
     punctuate: "true",
     filler_words: "true",

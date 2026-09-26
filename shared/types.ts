@@ -234,6 +234,7 @@ export interface Phrase {
 
 export interface AppConfig {
   llmReady: boolean;
+  llm: "api" | "claude-code";
   stt: "deepgram" | "browser";
   tts: "deepgram" | "browser";
   model: string;

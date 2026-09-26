@@ -10,7 +10,7 @@ import { CoachError, llmReady } from "./llm";
 import { synthesize, transcribe, voiceModel } from "./speech";
 import { getProfile, saveProfile } from "./engine/profile";
 import { allLevels, getRatings, getStreak, getWeaknesses, getWorkout, parseDbDate, localDate, practiceMinutesThisWeek } from "./engine/progression";
-import { abandonSession, addUserTurn, completeSession, createRetry, createSession, listSessions, loadSession, streamCounterpart } from "./coach/sessions";
+import { abandonSession, addUserTurn, completeSession, createRetry, createSession, listSessions, loadSession, prewarmCounterpart, streamCounterpart } from "./coach/sessions";
 import type { ClientVoiceActivity, SpeechMetrics, TimedWord } from "../shared/metrics";
 import type { AppConfig, CreateSessionRequest, Dashboard, Phrase, Profile, ProgressData, RetryEvaluation } from "../shared/types";
 
@@ -25,8 +25,18 @@ app.onError((err, c) => {
 const api = new Hono();
 
 api.get("/config", (c) =>
-  c.json<AppConfig>({ llmReady: llmReady(), stt: sttProvider(), tts: config.deepgramKey ? "deepgram" : "browser", model: config.model }),
+  c.json<AppConfig>({ llmReady: llmReady(), llm: config.llmProvider, stt: sttProvider(), tts: config.deepgramKey ? "deepgram" : "browser", model: config.model }),
 );
+
+/** The user started speaking: get the counterpart ready in the background. */
+api.post("/sessions/:id/prewarm", (c) => {
+  try {
+    prewarmCounterpart(c.req.param("id"));
+  } catch {
+    /* best effort */
+  }
+  return c.json({ ok: true });
+});
 
 // ── Profile & dashboard ─────────────────────────────────────────────────
 api.get("/profile", (c) => c.json(getProfile()));
@@ -198,5 +208,6 @@ if (config.isProd && fs.existsSync(dist)) {
 
 serve({ fetch: app.fetch, port: config.port }, (info) => {
   console.log(`\n  Articulate coach API on http://localhost:${info.port}`);
-  console.log(`  Claude: ${llmReady() ? `ready (${config.model})` : "MISSING ANTHROPIC_API_KEY"} · speech: ${sttProvider()}\n`);
+  const claude = config.llmProvider === "claude-code" ? `your Claude subscription via Claude Code (${config.model})` : llmReady() ? `API key (${config.model})` : "MISSING ANTHROPIC_API_KEY";
+  console.log(`  Claude: ${claude} · speech: ${sttProvider()}\n`);
 });

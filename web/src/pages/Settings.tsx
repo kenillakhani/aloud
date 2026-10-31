@@ -49,6 +49,12 @@ export default function SettingsPage({ config }: { config: AppConfig }) {
 
       <Section eyebrow="Practice" title="Session behaviour">
         <div className="card divide-y divide-line">
+          <Toggle
+            label="Timed prep in drills"
+            hint="On: the prep countdown starts the mic automatically. Off: prepare as long as you need and press Space to start. Your prep time is still recorded so you can watch it shrink."
+            value={prefs.timedPrep}
+            onChange={(v) => setPrefs({ timedPrep: v })}
+          />
           <Toggle label="Open the mic automatically" hint="Start recording the moment the other person stops talking, so response latency is measured honestly." value={prefs.autoListen} onChange={(v) => setPrefs({ autoListen: v })} />
           <Toggle label="Show the other person's words" hint="Turn off for listen-only mode — harder and closer to a real call." value={prefs.showCounterpartText} onChange={(v) => setPrefs({ showCounterpartText: v })} />
           <Toggle label="Mute the counterpart's voice" hint="Read their lines instead of hearing them." value={prefs.muted} onChange={(v) => setPrefs({ muted: v })} />

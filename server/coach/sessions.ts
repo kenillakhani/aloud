@@ -355,12 +355,15 @@ ${learnerContext(profile, weaknesses)}`,
 
 // ── Turns & counterpart ───────────────────────────────────────────────────
 
-export function addUserTurn(sessionId: string, input: { text: string; words?: TimedWord[] | null; vad?: ClientVoiceActivity | null; sttSource: string }): Turn {
+export function addUserTurn(
+  sessionId: string,
+  input: { text: string; words?: TimedWord[] | null; vad?: ClientVoiceActivity | null; sttSource: string; prepSeconds?: number | null },
+): Turn {
   const row = getRow(sessionId);
   if (row.status !== "active") throw new CoachError("This session is already finished.", 409);
   const clean = input.text.trim();
   if (!clean) throw new CoachError("I didn't catch anything — check your microphone and try again.", 422);
-  const metrics = computeMetrics({ text: clean, words: input.words, vad: input.vad });
+  const metrics = { ...computeMetrics({ text: clean, words: input.words, vad: input.vad }), prepSeconds: input.prepSeconds ?? null };
   const idx = addTurn(sessionId, "user", clean, metrics, input.sttSource);
   return getTurns(sessionId).find((t) => t.idx === idx)!;
 }
@@ -449,6 +452,7 @@ function describeMetrics(m: SpeechMetrics | null, source?: string | null): strin
     `hedges ${m.hedgeCount}${m.hedgeCount ? ` (${fmt(m.hedges)})` : ""}`,
     m.timingSource !== "none" ? `pauses ≥1s: ${m.pauseCount}, ≥2s: ${m.longPauseCount} (max ${m.maxPauseSeconds}s)` : null,
     m.latencySeconds !== null ? `started speaking after ${m.latencySeconds}s` : null,
+    m.prepSeconds != null ? `self-paced prep: prepared for ${m.prepSeconds}s before starting (not part of latency)` : null,
     m.repetitionCount ? `word repeats ${m.repetitionCount}` : null,
     `longest sentence ${m.longestSentenceWords} words`,
     m.lowConfidenceWords.length ? `recogniser unsure of: ${m.lowConfidenceWords.join(", ")} (weak signal of unclear pronunciation)` : null,

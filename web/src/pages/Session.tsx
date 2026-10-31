@@ -24,7 +24,10 @@ export default function SessionPage({ config }: { config: AppConfig }) {
   const [live, setLive] = useState(""); // streaming counterpart text
   const [level, setLevel] = useState(0);
   const [elapsed, setElapsed] = useState(0);
-  const [prepLeft, setPrepLeft] = useState<number | null>(null);
+  const [prepLeft, setPrepLeft] = useState<number | null>(null); // timed: seconds left
+  const [prepUsed, setPrepUsed] = useState<number | null>(null); // self-paced: seconds so far
+  const prepStartedAt = useRef<number | null>(null);
+  const prepSecondsRef = useRef<number | undefined>(undefined);
   const [typing, setTyping] = useState(false);
   const [typed, setTyped] = useState("");
   const [revealed, setRevealed] = useState<Set<number>>(new Set());
@@ -102,6 +105,10 @@ export default function SessionPage({ config }: { config: AppConfig }) {
       setPhase("ready");
       return;
     }
+    if (prepStartedAt.current !== null) {
+      prepSecondsRef.current = Math.round((performance.now() - prepStartedAt.current) / 1000);
+      prepStartedAt.current = null;
+    }
     mic.current.start();
     const useBrowser = browserSttSupported();
     if (useBrowser) {
@@ -112,7 +119,8 @@ export default function SessionPage({ config }: { config: AppConfig }) {
     setPhase("listening");
     void api.prewarm(id);
     const s = sessionRef.current!;
-    const cap = s.brief.drill ? s.brief.drill.speakSeconds + 20 : MAX_TURN_SECONDS;
+    // Timed drills cut you off a little after the target; self-paced lets you finish.
+    const cap = s.brief.drill && getPrefs().timedPrep ? s.brief.drill.speakSeconds + 20 : MAX_TURN_SECONDS;
     if (timer.current) clearInterval(timer.current);
     timer.current = window.setInterval(() => {
       const sec = mic.current.elapsedMs() / 1000;
@@ -138,7 +146,8 @@ export default function SessionPage({ config }: { config: AppConfig }) {
         setPhase("ready");
         return;
       }
-      const turn = await api.submitTurn(id, { audio: config.stt === "deepgram" ? blob : undefined, text: browserText, vad });
+      const turn = await api.submitTurn(id, { audio: config.stt === "deepgram" ? blob : undefined, text: browserText, vad, prepSeconds: prepSecondsRef.current });
+      prepSecondsRef.current = undefined;
       appendTurn(turn);
       await afterUserTurn();
     } catch (e) {
@@ -152,7 +161,8 @@ export default function SessionPage({ config }: { config: AppConfig }) {
     setError(null);
     setPhase("processing");
     try {
-      const turn = await api.submitTurn(id, { text: typed.trim(), typed: true });
+      const turn = await api.submitTurn(id, { text: typed.trim(), typed: true, prepSeconds: prepSecondsRef.current });
+      prepSecondsRef.current = undefined;
       setTyped("");
       appendTurn(turn);
       await afterUserTurn();
@@ -246,10 +256,46 @@ export default function SessionPage({ config }: { config: AppConfig }) {
     const drill = s.brief.drill!;
     setPhase("prep");
     setPrepLeft(null);
+    setPrepUsed(null);
     await say(drill.prompt);
     if (phaseRef.current !== "prep") return;
+    if (!getPrefs().timedPrep) return startSelfPacedPrep();
     if (drill.prepSeconds <= 0) return startListening();
     let left = drill.prepSeconds;
+    setPrepLeft(left);
+    timer.current = window.setInterval(() => {
+      left -= 1;
+      setPrepLeft(left);
+      if (left <= 0) {
+        clearInterval(timer.current!);
+        if (phaseRef.current === "prep") startListening();
+      }
+    }, 1000);
+  };
+
+  /** No countdown: a stopwatch runs until you press Space to start speaking. */
+  const startSelfPacedPrep = () => {
+    if (timer.current) clearInterval(timer.current);
+    setPrepLeft(null);
+    prepStartedAt.current = performance.now();
+    setPrepUsed(0);
+    timer.current = window.setInterval(() => {
+      if (prepStartedAt.current !== null) setPrepUsed(Math.floor((performance.now() - prepStartedAt.current) / 1000));
+    }, 250);
+  };
+
+  /** Flip timed/self-paced from the prep card without losing your place. */
+  const togglePrepMode = () => {
+    const timed = !prefs.timedPrep;
+    setPrefs({ timedPrep: timed });
+    if (phaseRef.current !== "prep" || (prepLeft === null && prepUsed === null)) return;
+    if (timer.current) clearInterval(timer.current);
+    if (!timed) return startSelfPacedPrep();
+    // Back to timed: whatever is left of the drill's prep time, at least 5s.
+    const used = prepUsed ?? 0;
+    prepStartedAt.current = null;
+    setPrepUsed(null);
+    let left = Math.max(5, (sessionRef.current!.brief.drill!.prepSeconds || 0) - used);
     setPrepLeft(left);
     timer.current = window.setInterval(() => {
       left -= 1;
@@ -372,12 +418,20 @@ export default function SessionPage({ config }: { config: AppConfig }) {
                   {drill.extraInstruction && <p className="mt-3 text-sm text-accent">{drill.extraInstruction}</p>}
                   {showFramework && <FrameworkSteps id={drill.framework} />}
                   <div className="mt-6 flex flex-col items-center gap-3">
-                    {prepLeft === null ? (
-                      <span className="text-sm text-muted">Listen…</span>
-                    ) : (
+                    {prepLeft !== null ? (
                       <span className="text-4xl font-semibold tabular-nums text-ink">{prepLeft}s</span>
+                    ) : prepUsed !== null ? (
+                      <span className="text-4xl font-semibold tabular-nums text-ink">{fmtSeconds(prepUsed)}</span>
+                    ) : (
+                      <span className="text-sm text-muted">Listen…</span>
                     )}
-                    <span className="text-xs text-muted">{prepLeft === null ? "" : "Prep time — think about your first sentence."}</span>
+                    <span className="text-xs text-muted">
+                      {prepLeft !== null
+                        ? "Prep time — think about your first sentence."
+                        : prepUsed !== null
+                          ? `Take your time. Start when you're ready. Target: ${drill.prepSeconds ? `${drill.prepSeconds}s` : "no prep"} at this level.`
+                          : ""}
+                    </span>
                     <button
                       className="btn btn-primary"
                       onClick={() => {
@@ -387,6 +441,10 @@ export default function SessionPage({ config }: { config: AppConfig }) {
                     >
                       I'm ready — start speaking <kbd className="ml-1 rounded bg-white/20 px-1.5 text-[11px]">Space</kbd>
                     </button>
+                    <label className="mt-1 flex cursor-pointer items-center gap-2 text-xs text-muted hover:text-ink">
+                      <input type="checkbox" className="accent-[var(--accent)]" checked={prefs.timedPrep} onChange={togglePrepMode} />
+                      Timed prep (start automatically when time is up)
+                    </label>
                   </div>
                 </div>
               )}
@@ -635,7 +693,12 @@ function BriefCard({ session, onStart, config }: { session: Session; onStart: ()
           <div className="space-y-2 text-sm text-ink-2">
             <p>You'll hear a question from <strong className="text-ink">{b.drill.audience}</strong>.</p>
             <p>
-              {b.drill.prepSeconds ? `You get ${b.drill.prepSeconds}s to think` : "No prep time — answer straight away"}, then speak for about {b.drill.speakSeconds}s.
+              {!getPrefs().timedPrep
+                ? `Self-paced: prepare as long as you need (target at this level: ${b.drill.prepSeconds ? `${b.drill.prepSeconds}s` : "none"}), press Space to start`
+                : b.drill.prepSeconds
+                  ? `You get ${b.drill.prepSeconds}s to think`
+                  : "No prep time — answer straight away"}
+              , then speak for about {b.drill.speakSeconds}s.
               {b.drill.followUps ? ` Expect ${b.drill.followUps} follow-up question${b.drill.followUps > 1 ? "s" : ""}.` : ""}
             </p>
           </div>

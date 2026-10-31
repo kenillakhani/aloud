@@ -79,6 +79,7 @@ api.get("/progress", (c) => {
       fillersPerMin: m?.fillersPerMin ?? null,
       latency: m?.latencySeconds ?? null,
       hedges: m ? m.hedgeCount : null,
+      prep: m?.prepSeconds ?? null,
     };
   });
   const skillHistory: ProgressData["skillHistory"] = {};
@@ -129,7 +130,8 @@ api.post("/sessions/:id/turns", async (c) => {
     }
   }
   if (typeof form.typed === "string" && form.typed === "1") sttSource = "typed";
-  return c.json(addUserTurn(id, { text, words, vad, sttSource }));
+  const prep = typeof form.prepSeconds === "string" ? Number(form.prepSeconds) : NaN;
+  return c.json(addUserTurn(id, { text, words, vad, sttSource, prepSeconds: Number.isFinite(prep) && prep >= 0 ? Math.round(prep) : null }));
 });
 
 /** Streams the counterpart's reply as server-sent events. */

@@ -43,12 +43,13 @@ export const api = {
   deletePhrase: (id: number) => req<{ ok: true }>(`/phrases/${id}`, { method: "DELETE" }),
   reset: () => post<{ ok: true }>("/reset", { confirm: "RESET" }),
 
-  submitTurn: (id: string, data: { audio?: Blob; text: string; vad?: ClientVoiceActivity; typed?: boolean }) => {
+  submitTurn: (id: string, data: { audio?: Blob; text: string; vad?: ClientVoiceActivity; typed?: boolean; prepSeconds?: number }) => {
     const form = new FormData();
     if (data.audio && data.audio.size) form.append("audio", new File([data.audio], "turn.webm", { type: data.audio.type || "audio/webm" }));
     form.append("text", data.text);
     if (data.vad) form.append("vad", JSON.stringify(data.vad));
     if (data.typed) form.append("typed", "1");
+    if (data.prepSeconds !== undefined) form.append("prepSeconds", String(data.prepSeconds));
     return req<Turn>(`/sessions/${id}/turns`, { method: "POST", body: form });
   },
 

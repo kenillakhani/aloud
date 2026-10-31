@@ -5,10 +5,13 @@ export interface Prefs {
   showCounterpartText: boolean; // read along, or listen only (harder, more realistic)
   muted: boolean;
   rate: number;
+  // Drills: count down the prep time and start the mic automatically. Off =
+  // prepare as long as you need, start when you press Space.
+  timedPrep: boolean;
   theme: "system" | "light" | "dark";
 }
 
-const DEFAULTS: Prefs = { autoListen: true, showCounterpartText: true, muted: false, rate: 1, theme: "system" };
+const DEFAULTS: Prefs = { autoListen: true, showCounterpartText: true, muted: false, rate: 1, theme: "system", timedPrep: true };
 const KEY = "articulate.prefs";
 
 function read(): Prefs {

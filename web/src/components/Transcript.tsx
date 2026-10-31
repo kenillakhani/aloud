@@ -78,6 +78,7 @@ export function TranscriptView({
                   {t.metrics.speakingSeconds}s{t.metrics.wpm ? ` · ${t.metrics.wpm} wpm` : ""}
                   {t.metrics.fillerCount ? ` · ${t.metrics.fillerCount} fillers` : ""}
                   {t.metrics.latencySeconds !== null ? ` · started after ${t.metrics.latencySeconds}s` : ""}
+                  {t.metrics.prepSeconds != null ? ` · prepared ${t.metrics.prepSeconds}s` : ""}
                 </span>
               )}
             </div>

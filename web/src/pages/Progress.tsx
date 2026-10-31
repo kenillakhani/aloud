@@ -16,7 +16,7 @@ export default function Progress() {
     return <EmptyState icon={LineChart} title="No sessions yet" body="Complete your calibration workout and your progress will start showing up here." action={<Link to="/" className="btn btn-primary">Go to today</Link>} />;
 
   const main = data.sessions.filter((s) => s.mode !== "retry");
-  const pts = (key: "score" | "fillersPerMin" | "latency" | "wpm") =>
+  const pts = (key: "score" | "fillersPerMin" | "latency" | "wpm" | "prep") =>
     main.filter((s) => s[key] !== null).map((s) => ({ x: s.date, y: s[key] as number, label: `${s.title} · ${new Date(s.date).toLocaleDateString()}` }));
   const levelKeys = [...CATEGORIES.map((c) => c.id as string), ...DRILL_TYPES.map((d) => `drill:${d.id}`)].filter((k) => data.levels[k]);
 
@@ -35,6 +35,9 @@ export default function Progress() {
           <TrendChart title="Fillers per minute" points={pts("fillersPerMin")} unit="/min" target={{ value: 2, label: "polished" }} lowerIsBetter />
           <TrendChart title="Time to first word" points={pts("latency")} unit="s" target={{ value: 2, label: "confident start" }} lowerIsBetter />
           <TrendChart title="Speaking pace" points={pts("wpm")} unit=" wpm" target={{ value: 140, label: "conversational" }} />
+          {pts("prep").length > 0 && (
+            <TrendChart title="Prep time before speaking (self-paced drills)" points={pts("prep")} unit="s" target={{ value: 20, label: "timed target" }} lowerIsBetter />
+          )}
         </div>
       </Section>
 

@@ -215,7 +215,7 @@ export interface Dashboard {
 }
 
 export interface ProgressData {
-  sessions: { id: string; date: string; title: string; mode: SessionMode; score: number | null; difficulty: Level; wpm: number | null; fillersPerMin: number | null; latency: number | null; hedges: number | null }[];
+  sessions: { id: string; date: string; title: string; mode: SessionMode; score: number | null; difficulty: Level; wpm: number | null; fillersPerMin: number | null; latency: number | null; hedges: number | null; prep: number | null }[];
   skillHistory: Record<string, { date: string; score: number }[]>;
   ratings: SkillRating[];
   weaknesses: WeaknessStat[];

@@ -39,6 +39,8 @@ export interface SpeechMetrics {
   longestSentenceWords: number;
   lowConfidenceWords: string[];
   timingSource: "words" | "vad" | "none";
+  /** Self-paced drills only: seconds spent preparing before pressing start. */
+  prepSeconds?: number | null;
 }
 
 const HESITATION_SOUNDS = new Set(["um", "umm", "uh", "uhh", "uhm", "erm", "er", "ah", "ahh", "hmm", "mm", "mhm"]);
@@ -248,6 +250,7 @@ export function aggregateMetrics(list: SpeechMetrics[]): SpeechMetrics | null {
     avgSentenceWords: sentenceCount ? round1(wordCount / sentenceCount) : 0,
     longestSentenceWords: Math.max(...list.map((m) => m.longestSentenceWords)),
     lowConfidenceWords: [...new Set(list.flatMap((m) => m.lowConfidenceWords))].slice(0, 10),
+    prepSeconds: list.find((m) => m.prepSeconds != null)?.prepSeconds ?? null,
     timingSource: list.some((m) => m.timingSource === "words") ? "words" : list.some((m) => m.timingSource === "vad") ? "vad" : "none",
   };
 }

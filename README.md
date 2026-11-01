@@ -32,7 +32,7 @@ Production-style run: `npm run build && npm start`, then open http://localhost:8
 - **Your Claude Pro/Max subscription (default).** With no `ANTHROPIC_API_KEY` set, the app uses the official [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview), which runs your locally installed, logged-in Claude Code. Anthropic supports Agent SDK and `claude -p` use with a Claude plan, and it counts against your plan's usage limits ([support article](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)). Requirements: `claude` is installed and you've signed in once. The app runs Claude Code as a plain model: its own system prompt, no tools, no project settings, no saved sessions. While you're speaking, it pre-starts the next Claude Code process so the counterpart replies faster.
 - **An Anthropic API key (pay-as-you-go).** Set `ANTHROPIC_API_KEY` and the app calls the Messages API directly. That path adds server-side refusal fallbacks and prompt caching.
 
-Force one or the other with `COACH_LLM=claude-code` or `COACH_LLM=api`. The default model is `claude-opus-5`; change it with `COACH_MODEL`.
+Force one or the other with `COACH_LLM=claude-code` or `COACH_LLM=api`. The default model is `claude-opus-5-5`; change it with `COACH_MODEL`.
 
 The server ignores `ANTHROPIC_BASE_URL` and strips `ANTHROPIC_*` variables from the Claude Code subprocess. That way it uses your own login rather than a proxy that another tool set in your shell.
 

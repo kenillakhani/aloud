@@ -43,7 +43,7 @@ Every call is `query({ prompt, options })` with these options (`baseOptions` in 
   tools: [],                       // no Bash, no file access: a plain model
   settingSources: [],              // don't load CLAUDE.md or project settings
   persistSession: false,           // don't save anything to ~/.claude
-  model: "claude-opus-5",          // COACH_MODEL
+  model: "claude-opus-5-5",        // COACH_MODEL
   effort: "low" | "medium" | "high",
   thinking: { type: "adaptive" },
   env: process.env minus ANTHROPIC_* / CLAUDECODE / CLAUDE_CODE_*,  // forces your subscription login
@@ -112,7 +112,7 @@ The same thing from a terminal:
 ```bash
 claude -p "Reply in one sentence as a skeptical CTO: 'We should move to managed Postgres.'" \
   --system-prompt "You are role-playing. Output only spoken words." \
-  --tools "" --model claude-opus-5 --output-format json
+  --tools "" --model claude-opus-5-5 --output-format json
 ```
 
 **Allowed:** using your own subscription through the Agent SDK or `claude -p` ([Anthropic support](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)).

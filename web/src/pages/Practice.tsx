@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Loader2, Sparkles } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { api } from "../lib/api";
 import { useLoad } from "../lib/hooks";
 import { useStartSession } from "../lib/start";
-import { ErrorBox, LevelBadge, Section, Spinner } from "../components/ui";
+import { Select } from "../components/Select";
+import { ArrowButton, ErrorBox, LevelBadge, PageTitle, Section, Spinner } from "../components/ui";
 import { CATEGORIES, DIFFICULTY, DRILL_TIMING, DRILL_TYPES, SCENARIOS, type Level } from "../../../shared/scenarios";
 import { FRAMEWORKS, skillById } from "../../../shared/skills";
 
@@ -17,31 +18,27 @@ export default function Practice() {
   const levelOf = (key: string) => (override || levels[key] || 2) as Level;
 
   return (
-    <div className="space-y-6 fade-up">
-      <header>
-        <h1 className="font-display text-3xl text-ink">Practice</h1>
-        <p className="mt-1 text-ink-2">Conversations build real-time thinking under pressure. Drills isolate one skill in a single minute.</p>
-      </header>
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-xl border border-line p-1">
-          {(["scenarios", "drills"] as const).map((t) => (
-            <button key={t} onClick={() => setTab(t)} className={`rounded-lg px-4 py-1.5 text-sm capitalize ${tab === t ? "bg-accent text-accent-fg" : "text-ink-2 hover:text-ink"}`}>
-              {t === "scenarios" ? "Conversations" : "Drills"}
-            </button>
-          ))}
-        </div>
-        <label className="flex items-center gap-2 text-sm text-ink-2">
+    <div className="fade-up space-y-8">
+      <PageTitle title="Practice" sub="Conversations build real-time thinking under pressure. Drills isolate one skill in a single minute.">
+        <div className="flex items-center gap-3 text-ink-2">
           Difficulty
-          <select className="input !w-auto !py-1.5" value={override} onChange={(e) => setOverride(Number(e.target.value) as Level | 0)}>
-            <option value={0}>Adaptive (your level)</option>
-            {([1, 2, 3, 4, 5] as Level[]).map((l) => (
-              <option key={l} value={l}>
-                L{l} · {DIFFICULTY[l].name}
-              </option>
-            ))}
-          </select>
-        </label>
+          <Select<Level | 0>
+            className="w-[230px]"
+            align="right"
+            label="Difficulty"
+            value={override}
+            options={[{ value: 0, label: "Adaptive (your level)" }, ...([1, 2, 3, 4, 5] as Level[]).map((l) => ({ value: l, label: `L${l} · ${DIFFICULTY[l].name}` }))]}
+            onChange={setOverride}
+          />
+        </div>
+      </PageTitle>
+
+      <div className="flex flex-wrap gap-2" role="tablist">
+        {(["scenarios", "drills"] as const).map((t) => (
+          <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className="tab-pill">
+            {t === "scenarios" ? "Conversations" : "Drills"}
+          </button>
+        ))}
       </div>
 
       {startError && <ErrorBox message={startError} />}
@@ -52,11 +49,7 @@ export default function Practice() {
         <>
           <div className="flex flex-wrap gap-2">
             {[{ id: "all", label: "All" }, ...CATEGORIES].map((c) => (
-              <button
-                key={c.id}
-                onClick={() => setCategory(c.id)}
-                className={`rounded-full border px-3 py-1 text-sm ${category === c.id ? "border-accent bg-accent-soft text-ink" : "border-line text-ink-2 hover:bg-surface-2"}`}
-              >
+              <button key={c.id} aria-pressed={category === c.id} onClick={() => setCategory(c.id)} className={`chip ${category === c.id ? "" : "!bg-white hover:!bg-panel"}`}>
                 {c.label}
               </button>
             ))}
@@ -65,26 +58,25 @@ export default function Practice() {
             const list = SCENARIOS.filter((s) => s.category === c.id);
             return (
               <Section key={c.id} title={c.label} action={<LevelBadge level={levelOf(c.id)} />}>
-                <div className="grid md:grid-cols-2 gap-3">
+                <div className="hairline-grid -mx-[15px] grid-cols-1 md:mx-0 md:grid-cols-2 md:overflow-hidden md:rounded-[20px] md:border-x md:border-line xl:grid-cols-3">
                   {list.map((s) => (
                     <button
                       key={s.id}
                       disabled={!!pending}
                       onClick={() => start({ kind: "scenario", scenarioId: s.id, difficulty: override || undefined }, s.id)}
-                      className="card group p-4 text-left transition-colors hover:border-accent/50 disabled:opacity-60"
+                      className="group flex flex-col p-5 text-left transition-colors duration-300 hover:bg-bg disabled:opacity-60 md:p-6"
                     >
                       <div className="flex items-start justify-between gap-3">
-                        <div className="font-medium text-ink">{s.title}</div>
-                        {pending === s.id && <Loader2 className="size-4 animate-spin text-accent" />}
+                        <div className="t-h6 font-display font-semibold text-ink">{s.title}</div>
+                        {pending === s.id && <Loader2 className="size-4 shrink-0 animate-spin" />}
                       </div>
-                      <p className="mt-1 text-sm text-ink-2">{s.summary}</p>
-                      <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs text-muted">
-                        <span>
-                          with {s.counterpart.name}, {s.counterpart.role}
-                        </span>
-                        <span>·</span>
+                      <p className="mt-2 flex-1 text-ink-2">{s.summary}</p>
+                      <div className="mt-4 text-[12px] text-muted">
+                        with {s.counterpart.name}, {s.counterpart.role}
+                      </div>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
                         {s.targetSkills.slice(0, 3).map((k) => (
-                          <span key={k} className="rounded-full bg-surface-2 px-2 py-0.5">
+                          <span key={k} className="rounded-[6px] bg-bg px-2.5 py-1 text-[12px] text-ink transition-colors group-hover:bg-white">
                             {skillById[k].label}
                           </span>
                         ))}
@@ -95,18 +87,18 @@ export default function Practice() {
               </Section>
             );
           })}
-          <div className="card flex flex-wrap items-center justify-between gap-3 p-4">
+          <section className="band flex flex-wrap items-center justify-between gap-6 rounded-[30px] px-6 py-8 md:px-10">
             <div>
-              <div className="font-medium text-ink">Want something new?</div>
-              <p className="text-sm text-ink-2">Generate a fresh conversation built around your current weaknesses.</p>
+              <div className="t-h5 font-display font-semibold">Want something new?</div>
+              <p className="mt-1 text-white/70">Generate a fresh conversation built around your current weaknesses.</p>
             </div>
-            <button className="btn btn-primary" disabled={!!pending} onClick={() => start({ kind: "targeted", difficulty: override || undefined }, "targeted")}>
-              {pending === "targeted" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Generate targeted scenario
-            </button>
-          </div>
+            <ArrowButton light disabled={!!pending} busy={pending === "targeted"} onClick={() => start({ kind: "targeted", difficulty: override || undefined }, "targeted")}>
+              Generate targeted scenario
+            </ArrowButton>
+          </section>
         </>
       ) : (
-        <div className="grid md:grid-cols-2 gap-3">
+        <div className="hairline-grid -mx-[15px] grid-cols-1 md:mx-0 md:grid-cols-2 md:overflow-hidden md:rounded-[20px] md:border-x md:border-line xl:grid-cols-4">
           {DRILL_TYPES.map((d) => {
             const level = levelOf(`drill:${d.id}`);
             const t = DRILL_TIMING[level];
@@ -115,16 +107,18 @@ export default function Practice() {
                 key={d.id}
                 disabled={!!pending}
                 onClick={() => start({ kind: "drill", drillType: d.id, difficulty: override || undefined }, d.id)}
-                className="card p-4 text-left transition-colors hover:border-accent/50 disabled:opacity-60"
+                className="flex flex-col p-5 text-left transition-colors duration-300 hover:bg-bg disabled:opacity-60 md:p-6"
               >
                 <div className="flex items-start justify-between gap-3">
-                  <div className="font-medium text-ink">{d.label}</div>
-                  {pending === d.id ? <Loader2 className="size-4 animate-spin text-accent" /> : <LevelBadge level={level} compact />}
+                  <div className="t-h6 font-display font-semibold text-ink">{d.label}</div>
+                  {pending === d.id ? <Loader2 className="size-4 shrink-0 animate-spin" /> : <LevelBadge level={level} compact />}
                 </div>
-                <p className="mt-1 text-sm text-ink-2">{d.blurb}</p>
-                <div className="mt-3 text-xs text-muted">
-                  {t.prepSeconds}s prep · ~{t.speakSeconds}s answer{t.followUps ? ` · ${t.followUps} follow-up${t.followUps > 1 ? "s" : ""}` : ""} · structure: {FRAMEWORKS[d.framework].name}
+                <p className="mt-2 flex-1 text-ink-2">{d.blurb}</p>
+                <div className="mt-4 text-[12px] text-muted">
+                  {t.prepSeconds}s prep · ~{t.speakSeconds}s answer
+                  {t.followUps ? ` · ${t.followUps} follow-up${t.followUps > 1 ? "s" : ""}` : ""}
                 </div>
+                <div className="mt-1 text-[12px] text-ink">Structure: {FRAMEWORKS[d.framework].name}</div>
               </button>
             );
           })}

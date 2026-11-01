@@ -21,7 +21,7 @@ function subprocessEnv(): Record<string, string | undefined> {
     if (/^(ANTHROPIC_|CLAUDECODE$|CLAUDE_CODE_)/.test(k)) continue;
     env[k] = v;
   }
-  env.CLAUDE_AGENT_SDK_CLIENT_APP = "articulate/0.1";
+  env.CLAUDE_AGENT_SDK_CLIENT_APP = "aloud/0.1";
   return env;
 }
 

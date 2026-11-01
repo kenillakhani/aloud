@@ -70,11 +70,11 @@ export function TranscriptView({
     <div className="space-y-3">
       {turns.map((t) => (
         <div key={t.idx} className={`flex ${t.role === "user" ? "justify-end" : "justify-start"}`}>
-          <div className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-[15px] leading-relaxed ${t.role === "user" ? "bg-accent-soft text-ink rounded-br-md" : "bg-surface-2 text-ink rounded-bl-md"}`}>
-            <div className="mb-0.5 text-[11px] font-medium text-muted">
+          <div className={`max-w-[85%] rounded-[20px] px-5 py-3 text-[15px] leading-[1.55] ${t.role === "user" ? "bg-panel text-ink rounded-br-[6px]" : "bg-bg text-ink rounded-bl-[6px]"}`}>
+            <div className="mb-1 text-[12px] font-semibold text-ink">
               {t.role === "user" ? "You" : counterpartName}
               {t.role === "user" && t.metrics && (
-                <span className="ml-2 font-normal tabular-nums">
+                <span className="ml-2 font-normal text-muted tabular-nums">
                   {t.metrics.speakingSeconds}s{t.metrics.wpm ? ` · ${t.metrics.wpm} wpm` : ""}
                   {t.metrics.fillerCount ? ` · ${t.metrics.fillerCount} fillers` : ""}
                   {t.metrics.latencySeconds !== null ? ` · started after ${t.metrics.latencySeconds}s` : ""}

@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { Eye, EyeOff, Keyboard, Loader2, Mic as MicIcon, Square, Target, Volume2, VolumeX, X } from "lucide-react";
+import { Eye, EyeOff, Loader2, Mic as MicIcon, Square, Volume2, VolumeX, X } from "lucide-react";
 import { api } from "../lib/api";
 import { BrowserTranscriber, browserSttSupported, Mic } from "../lib/audio";
 import { SentenceBuffer, Speaker } from "../lib/voice";
 import { getPrefs, usePrefs } from "../lib/prefs";
 import { fmtSeconds } from "../lib/format";
-import { ErrorBox, LevelBadge, Spinner } from "../components/ui";
+import { ErrorBox, LevelBadge, Spinner, Switch } from "../components/ui";
 import { FRAMEWORKS, tagById } from "../../../shared/skills";
+import { VOICEPRINT } from "../components/markGeometry";
 import type { AppConfig, Session, Turn } from "../../../shared/types";
 
 type Phase = "loading" | "brief" | "prep" | "them" | "ready" | "listening" | "processing" | "finishing";
@@ -359,26 +360,26 @@ export default function SessionPage({ config }: { config: AppConfig }) {
   return (
     <div className="flex h-screen flex-col bg-bg">
       {/* Top bar */}
-      <header className="flex items-center gap-3 border-b border-line px-4 py-3">
-        <button className="btn btn-ghost !p-2" onClick={leave} title="Leave">
+      <header className="flex h-[60px] items-center gap-3 bg-bg px-[15px] md:h-[76px] md:px-[30px]" style={{ boxShadow: "0 2px 8px -2px rgb(0 0 0 / 0.08)" }}>
+        <button className="icon-btn" onClick={leave} title="Leave" aria-label="Leave">
           <X className="size-4" />
         </button>
         <div className="min-w-0 flex-1">
-          <div className="truncate font-medium text-ink">
+          <div className="truncate font-display text-[16px] font-semibold tracking-[-0.4px] text-ink md:text-[20px]">
             {retry ? `Retry #${retry.attempt} · ` : ""}
             {session.title}
           </div>
-          <div className="text-xs text-muted">{session.mode === "drill" ? "Drill" : session.mode === "retry" ? "Focused retry" : `Conversation with ${b.counterpart.name}`}</div>
+          <div className="text-[12px] text-muted">{session.mode === "drill" ? "Drill" : session.mode === "retry" ? "Focused retry" : `Conversation with ${b.counterpart.name}`}</div>
         </div>
         <LevelBadge level={session.difficulty} />
-        <button className="btn btn-ghost !p-2" onClick={() => setPrefs({ showCounterpartText: !prefs.showCounterpartText })} title={prefs.showCounterpartText ? "Listen only (harder)" : "Show their words"}>
+        <button className="icon-btn" onClick={() => setPrefs({ showCounterpartText: !prefs.showCounterpartText })} title={prefs.showCounterpartText ? "Listen only (harder)" : "Show their words"}>
           {prefs.showCounterpartText ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
         </button>
-        <button className="btn btn-ghost !p-2" onClick={() => setPrefs({ muted: !prefs.muted })} title={prefs.muted ? "Unmute voice" : "Mute voice"}>
+        <button className="icon-btn" onClick={() => setPrefs({ muted: !prefs.muted })} title={prefs.muted ? "Unmute voice" : "Mute voice"}>
           {prefs.muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
         </button>
         {session.mode === "conversation" && phase !== "brief" && (
-          <button className="btn btn-primary" disabled={!userTurns || phase === "finishing" || phase === "processing"} onClick={endSession}>
+          <button className="btn btn-sm" disabled={!userTurns || phase === "finishing" || phase === "processing"} onClick={endSession}>
             End &amp; get feedback
           </button>
         )}
@@ -387,45 +388,45 @@ export default function SessionPage({ config }: { config: AppConfig }) {
       <div className="flex min-h-0 flex-1">
         {/* Brief side panel */}
         {phase !== "brief" && (
-          <aside className="hidden w-80 shrink-0 overflow-y-auto border-r border-line p-5 lg:block">
+          <aside className="hidden w-[340px] shrink-0 overflow-y-auto p-[30px] pr-0 lg:block">
             <BriefDetails session={session} />
           </aside>
         )}
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex-1 overflow-y-auto px-4 py-6">
-            <div className="mx-auto max-w-2xl space-y-4">
+          <div className="flex-1 overflow-y-auto px-[15px] py-8 md:px-[30px]">
+            <div className="mx-auto max-w-[760px] space-y-4">
               {phase === "brief" && <BriefCard session={session} onStart={begin} config={config} />}
 
               {phase !== "brief" && retry && (
-                <div className="card border-accent/50 bg-accent-soft p-4">
-                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-accent">
-                    <Target className="size-3.5" /> This time
+                <div className="band rounded-[20px] p-6">
+                  <div className="flex items-center gap-2 text-[12px] font-semibold uppercase text-white/60">
+                    <span className="size-1.5 rounded-full bg-signal" aria-hidden /> This time
                   </div>
-                  <div className="mt-1 text-lg font-medium text-ink">{retry.instruction}</div>
-                  <div className="mt-1 text-sm text-ink-2">Success looks like: {retry.successLooksLike}</div>
-                  <details className="mt-2 text-sm">
-                    <summary className="cursor-pointer text-muted">What you said last time</summary>
-                    <p className="mt-1 text-ink-2 italic">“{retry.previousResponse}”</p>
+                  <div className="t-h6 mt-2 font-display font-semibold">{retry.instruction}</div>
+                  <div className="mt-2 text-white/70">Success looks like: {retry.successLooksLike}</div>
+                  <details className="mt-3">
+                    <summary className="cursor-pointer text-[12px] text-white/60 hover:text-white">What you said last time</summary>
+                    <p className="mt-2 italic text-white/80">“{retry.previousResponse}”</p>
                   </details>
                 </div>
               )}
 
               {phase === "prep" && drill && (
-                <div className="card fade-up p-6 text-center">
+                <div className="sheet fade-up px-6 py-10 text-center md:px-12">
                   <div className="eyebrow">{drill.audience} asks</div>
-                  <p className="mt-3 font-display text-2xl leading-snug text-ink">{drill.prompt}</p>
-                  {drill.extraInstruction && <p className="mt-3 text-sm text-accent">{drill.extraInstruction}</p>}
+                  <p className="t-h4 mx-auto mt-4 max-w-[600px] font-display font-semibold text-ink">{drill.prompt}</p>
+                  {drill.extraInstruction && <p className="mx-auto mt-4 max-w-[560px] rounded-[15px] bg-bg px-4 py-3 text-ink">{drill.extraInstruction}</p>}
                   {showFramework && <FrameworkSteps id={drill.framework} />}
-                  <div className="mt-6 flex flex-col items-center gap-3">
+                  <div className="mt-8 flex flex-col items-center gap-4">
                     {prepLeft !== null ? (
-                      <span className="text-4xl font-semibold tabular-nums text-ink">{prepLeft}s</span>
+                      <span className="font-display text-[72px] font-semibold leading-none tracking-[-0.4px] tabular-nums text-ink">{prepLeft}s</span>
                     ) : prepUsed !== null ? (
-                      <span className="text-4xl font-semibold tabular-nums text-ink">{fmtSeconds(prepUsed)}</span>
+                      <span className="font-display text-[72px] font-semibold leading-none tracking-[-0.4px] tabular-nums text-ink">{fmtSeconds(prepUsed)}</span>
                     ) : (
-                      <span className="text-sm text-muted">Listen…</span>
+                      <span className="text-muted">Listen…</span>
                     )}
-                    <span className="text-xs text-muted">
+                    <span className="text-muted">
                       {prepLeft !== null
                         ? "Prep time — think about your first sentence."
                         : prepUsed !== null
@@ -433,18 +434,18 @@ export default function SessionPage({ config }: { config: AppConfig }) {
                           : ""}
                     </span>
                     <button
-                      className="btn btn-primary"
+                      className="btn mt-2"
                       onClick={() => {
                         if (timer.current) clearInterval(timer.current);
                         startListening();
                       }}
                     >
-                      I'm ready — start speaking <kbd className="ml-1 rounded bg-white/20 px-1.5 text-[11px]">Space</kbd>
+                      I'm ready — start speaking <kbd className="ml-1 rounded-[5px] border border-current/30 px-1.5 text-[12px] opacity-70">Space</kbd>
                     </button>
-                    <label className="mt-1 flex cursor-pointer items-center gap-2 text-xs text-muted hover:text-ink">
-                      <input type="checkbox" className="accent-[var(--accent)]" checked={prefs.timedPrep} onChange={togglePrepMode} />
+                    <div className="mt-2 flex items-center gap-3 text-[12px] text-muted">
+                      <Switch value={prefs.timedPrep} onChange={togglePrepMode} label="Timed prep" />
                       Timed prep (start automatically when time is up)
-                    </label>
+                    </div>
                   </div>
                 </div>
               )}
@@ -469,7 +470,7 @@ export default function SessionPage({ config }: { config: AppConfig }) {
                     />
                   )}
                   {phase === "them" && !live && streaming.current && (
-                    <div className="flex items-center gap-2 text-sm text-muted">
+                    <div className="flex items-center gap-2 text-muted">
                       <Loader2 className="size-4 animate-spin" /> {b.counterpart.name} is thinking…
                     </div>
                   )}
@@ -482,10 +483,10 @@ export default function SessionPage({ config }: { config: AppConfig }) {
 
           {/* Dock */}
           {phase !== "brief" && phase !== "prep" && (
-            <div className="border-t border-line bg-surface px-4 py-4">
-              <div className="mx-auto flex max-w-2xl flex-col items-center gap-3">
+            <div className="rounded-t-[30px] bg-surface px-[15px] pb-5 pt-5" style={{ boxShadow: "0 -3px 14px rgb(0 0 0 / 0.1)" }}>
+              <div className="mx-auto flex max-w-[760px] flex-col items-center gap-3">
                 {showFramework && phase === "listening" && (
-                  <div className="text-center text-xs text-muted">{FRAMEWORKS[drill!.framework].steps.map((s) => s.split(" — ")[0]).join("  →  ")}</div>
+                  <div className="text-center text-[12px] text-muted">{FRAMEWORKS[drill!.framework].steps.map((s) => s.split(" — ")[0]).join("  →  ")}</div>
                 )}
                 {typing ? (
                   <div className="w-full">
@@ -501,21 +502,21 @@ export default function SessionPage({ config }: { config: AppConfig }) {
                     />
                     <div className="mt-2 flex items-center justify-between">
                       {mic.current.isOpen ? (
-                        <button className="text-xs text-muted hover:text-ink" onClick={() => setTyping(false)}>
-                          Switch back to voice
+                        <button className="dot-link" onClick={() => setTyping(false)}>
+                          <span>Switch back to voice</span>
                         </button>
                       ) : (
-                        <span className="text-xs text-muted">Typing mode — speaking is where the real practice happens.</span>
+                        <span className="text-[12px] text-muted">Typing mode — speaking is where the real practice happens.</span>
                       )}
-                      <button className="btn btn-primary" disabled={phase !== "ready" || !typed.trim()} onClick={submitTyped}>
-                        {phase === "processing" ? <Loader2 className="size-4 animate-spin" /> : "Send"} <span className="text-[11px] opacity-70">⌘↵</span>
+                      <button className="btn btn-sm" disabled={phase !== "ready" || !typed.trim()} onClick={submitTyped}>
+                        {phase === "processing" ? <Loader2 className="size-4 animate-spin" /> : "Send"} <span className="text-[12px] opacity-60">⌘↵</span>
                       </button>
                     </div>
                   </div>
                 ) : (
                   <>
                     <div className="flex items-center gap-5">
-                      <div className="w-20 text-right text-sm tabular-nums text-muted">
+                      <div className="w-24 text-right tabular-nums text-muted">
                         {phase === "listening" && (
                           <span className={overTime ? "text-bad" : ""}>
                             {fmtSeconds(elapsed)}
@@ -526,18 +527,18 @@ export default function SessionPage({ config }: { config: AppConfig }) {
                       <MicButton phase={phase} level={level} onStart={startListening} onStop={finishTurn} onInterrupt={interrupt} />
                       <div className="w-20">
                         {phase === "listening" && (
-                          <div className="flex h-6 items-end gap-0.5" aria-hidden>
-                            {[0.5, 0.8, 1, 0.8, 0.5].map((k, i) => (
-                              <span key={i} className="w-1.5 rounded-full bg-accent transition-all duration-75" style={{ height: `${Math.max(12, Math.min(100, level * 140 * k))}%` }} />
+                          <div className="flex h-7 items-center gap-[3px]" aria-hidden>
+                            {VOICEPRINT.map((k, i) => (
+                              <span key={i} className="w-1 rounded-full bg-ink transition-all duration-75" style={{ height: `${Math.max(14, Math.min(100, (0.25 + level * 1.3) * k * 100))}%` }} />
                             ))}
                           </div>
                         )}
                       </div>
                     </div>
-                    <div className="h-5 text-center text-sm text-muted">{statusText(phase, b.counterpart.name, overTime ?? false)}</div>
+                    <div className="min-h-5 text-center text-muted">{statusText(phase, b.counterpart.name, overTime ?? false)}</div>
                     {phase === "ready" && (
-                      <button className="flex items-center gap-1 text-xs text-muted hover:text-ink" onClick={() => setTyping(true)}>
-                        <Keyboard className="size-3.5" /> Type instead
+                      <button className="dot-link" onClick={() => setTyping(true)}>
+                        <span>Type instead</span>
                       </button>
                     )}
                   </>
@@ -573,11 +574,11 @@ function MicButton({ phase, level, onStart, onStop, onInterrupt }: { phase: Phas
   const busy = phase === "processing" || phase === "finishing";
   return (
     <div className="relative">
-      {listening && <span className="pulse-ring absolute inset-0 rounded-full bg-accent" style={{ opacity: 0.25 + level }} />}
+      {listening && <span className="pulse-ring absolute inset-0 rounded-full bg-bad" style={{ opacity: 0.25 + level }} />}
       <button
         disabled={busy}
         onClick={() => (listening ? onStop() : phase === "them" ? onInterrupt() : onStart())}
-        className={`relative flex size-16 items-center justify-center rounded-full shadow-lg transition-transform active:scale-95 disabled:opacity-60 ${
+        className={`relative flex size-[72px] items-center justify-center rounded-full transition-colors duration-300 disabled:opacity-60 ${
           listening ? "bg-bad text-white" : "bg-accent text-accent-fg"
         }`}
         style={listening ? { transform: `scale(${1 + level * 0.12})` } : undefined}
@@ -593,14 +594,14 @@ function Bubble({ turn, name, hidden, onReveal, streaming }: { turn: Turn; name:
   const mine = turn.role === "user";
   return (
     <div className={`fade-up flex ${mine ? "justify-end" : "justify-start"}`}>
-      <div className={`max-w-[85%] rounded-2xl px-4 py-3 text-[15px] leading-relaxed ${mine ? "rounded-br-md bg-accent-soft" : "rounded-bl-md bg-surface-2"}`}>
-        <div className="mb-0.5 text-[11px] font-medium text-muted">{mine ? "You" : name}</div>
+      <div className={`max-w-[85%] rounded-[20px] px-5 py-3.5 text-[15px] leading-[1.55] ${mine ? "rounded-br-[6px] bg-ink text-white" : "rounded-bl-[6px] bg-white text-ink"}`}>
+        <div className={`mb-1 text-[12px] font-semibold ${mine ? "text-white/60" : "text-ink"}`}>{mine ? "You" : name}</div>
         {hidden ? (
-          <button className="flex items-center gap-2 text-sm text-muted hover:text-ink" onClick={onReveal} disabled={!onReveal}>
+          <button className="flex items-center gap-2 text-muted hover:text-ink" onClick={onReveal} disabled={!onReveal}>
             <Volume2 className="size-4" /> {streaming ? "Speaking…" : "Listen-only mode — tap to reveal"}
           </button>
         ) : (
-          <span className="text-ink">
+          <span>
             {turn.text}
             {streaming && <span className="ml-0.5 inline-block h-4 w-1.5 animate-pulse bg-muted align-middle" />}
           </span>
@@ -613,12 +614,12 @@ function Bubble({ turn, name, hidden, onReveal, streaming }: { turn: Turn; name:
 function FrameworkSteps({ id }: { id: keyof typeof FRAMEWORKS }) {
   const f = FRAMEWORKS[id];
   return (
-    <div className="mx-auto mt-5 max-w-md rounded-xl bg-surface-2 p-3 text-left">
-      <div className="eyebrow mb-1.5">Structure: {f.name}</div>
-      <ol className="space-y-1 text-sm text-ink-2">
+    <div className="mx-auto mt-6 max-w-md rounded-[15px] bg-bg p-5 text-left">
+      <div className="eyebrow mb-2">Structure: {f.name}</div>
+      <ol className="space-y-1.5 text-ink-2">
         {f.steps.map((s, i) => (
-          <li key={s} className="flex gap-2">
-            <span className="text-accent font-semibold">{i + 1}</span> {s}
+          <li key={s} className="flex items-center gap-2.5">
+            <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-ink text-[10px] font-semibold text-white">{i + 1}</span> {s}
           </li>
         ))}
       </ol>
@@ -629,21 +630,21 @@ function FrameworkSteps({ id }: { id: keyof typeof FRAMEWORKS }) {
 function BriefDetails({ session }: { session: Session }) {
   const b = session.brief;
   return (
-    <div className="space-y-4 text-sm">
+    <div className="space-y-6">
       {!b.drill && (
         <>
           <div>
             <div className="eyebrow">Situation</div>
-            <p className="mt-1 text-ink-2">{b.setting}</p>
+            <p className="mt-1.5 text-ink-2">{b.setting}</p>
           </div>
           <div>
             <div className="eyebrow">You are</div>
-            <p className="mt-1 text-ink-2">{b.userRole}</p>
+            <p className="mt-1.5 text-ink-2">{b.userRole}</p>
           </div>
           <div>
             <div className="eyebrow">Talking to</div>
-            <p className="mt-1 text-ink">
-              {b.counterpart.name} <span className="text-muted">· {b.counterpart.role}</span>
+            <p className="mt-1.5 font-display text-[16px] font-semibold tracking-[-0.4px] text-ink">
+              {b.counterpart.name} <span className="font-sans text-[14px] font-normal text-muted">· {b.counterpart.role}</span>
             </p>
             <p className="mt-0.5 text-ink-2">{b.counterpart.personality}</p>
           </div>
@@ -652,18 +653,18 @@ function BriefDetails({ session }: { session: Session }) {
       {b.drill && (
         <div>
           <div className="eyebrow">Prompt</div>
-          <p className="mt-1 text-ink">{b.drill.prompt}</p>
+          <p className="mt-1.5 font-display text-[16px] font-semibold tracking-[-0.4px] text-ink">{b.drill.prompt}</p>
           <p className="mt-1 text-muted">Audience: {b.drill.audience}</p>
         </div>
       )}
       <div>
         <div className="eyebrow">Your goal</div>
-        <p className="mt-1 text-ink-2">{b.objective}</p>
+        <p className="mt-1.5 text-ink-2">{b.objective}</p>
       </div>
       {b.retry && (
         <div>
           <div className="eyebrow">Working on</div>
-          <p className="mt-1 text-ink-2">{tagById[b.retry.focusTag]?.label}</p>
+          <p className="mt-1.5 text-ink-2">{tagById[b.retry.focusTag]?.label}</p>
           <p className="mt-1 text-muted">{tagById[b.retry.focusTag]?.tip}</p>
         </div>
       )}
@@ -675,22 +676,22 @@ function BriefCard({ session, onStart, config }: { session: Session; onStart: ()
   const b = session.brief;
   const [starting, setStarting] = useState(false);
   return (
-    <div className="card fade-up p-6">
+    <div className="sheet fade-up p-6 md:p-10">
       <div className="flex items-center gap-2">
         <span className="eyebrow">{session.mode === "drill" ? "Drill" : session.mode === "retry" ? `Retry #${b.retry?.attempt}` : "Conversation"}</span>
         <LevelBadge level={session.difficulty} />
       </div>
-      <h1 className="mt-2 font-display text-2xl text-ink">{session.title}</h1>
-      <div className="mt-5">
+      <h1 className="t-h4 mt-3 text-ink">{session.title}</h1>
+      <div className="mt-6">
         {b.retry ? (
-          <div className="space-y-3 text-sm">
+          <div className="space-y-3">
             <p className="text-ink-2">
               You'll hear {b.counterpart.name}'s line again. Answer it one more time — this time focusing on just one thing:
             </p>
-            <div className="rounded-xl bg-accent-soft p-4 text-base font-medium text-ink">{b.retry.instruction}</div>
+            <div className="band t-h6 rounded-[15px] p-5 font-display font-semibold">{b.retry.instruction}</div>
           </div>
         ) : b.drill ? (
-          <div className="space-y-2 text-sm text-ink-2">
+          <div className="space-y-2 text-[16px] text-ink-2">
             <p>You'll hear a question from <strong className="text-ink">{b.drill.audience}</strong>.</p>
             <p>
               {!getPrefs().timedPrep
@@ -706,18 +707,18 @@ function BriefCard({ session, onStart, config }: { session: Session; onStart: ()
           <BriefDetails session={session} />
         )}
       </div>
-      <div className="mt-6 rounded-xl bg-surface-2 p-4 text-sm text-ink-2">
-        <div className="font-medium text-ink">How this works</div>
-        <ul className="mt-1.5 list-disc space-y-1 pl-5">
+      <div className="mt-8 rounded-[15px] bg-bg p-5 text-ink-2">
+        <div className="font-display text-[16px] font-semibold tracking-[-0.4px] text-ink">How this works</div>
+        <ul className="mt-2 list-disc space-y-1.5 pl-5 marker:text-signal">
           <li>Speak as you would for real. Mistakes are the point — don't restart, keep going.</li>
           <li>
-            Press <kbd className="rounded border border-line px-1.5 text-xs">Space</kbd> to finish each answer. The mic opens automatically when they stop talking.
+            Press <kbd className="rounded-[5px] border border-black/20 bg-white px-1.5 text-[12px]">Space</kbd> to finish each answer. The mic opens automatically when they stop talking.
           </li>
-          {config.stt === "browser" && <li className="text-warn">Using browser speech recognition. Add a Deepgram key for accurate filler and pause detection.</li>}
+          {config.stt === "browser" && <li className="text-rust">Using browser speech recognition. Add a Deepgram key for accurate filler and pause detection.</li>}
         </ul>
       </div>
       <button
-        className="btn btn-primary mt-6 w-full !py-3 text-base"
+        className="btn mt-8 w-full !min-h-[52px]"
         disabled={starting}
         onClick={() => {
           setStarting(true);

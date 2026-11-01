@@ -25,7 +25,7 @@ export default function App() {
       .catch(() => setError("Can't reach the coach server. Is `npm run dev` running?"));
   }, [location.pathname === "/onboarding"]);
 
-  if (error) return <div className="p-10 text-bad">{error}</div>;
+  if (error) return <div className="p-10 text-rust">{error}</div>;
   if (!boot) return <Spinner label="Loading…" className="p-10" />;
   if (!boot.onboarded && location.pathname !== "/onboarding") return <Navigate to="/onboarding" replace />;
 
@@ -42,7 +42,7 @@ export default function App() {
   return (
     <Layout>
       {!boot.config.llmReady && (
-        <div className="card mb-6 border-warn/40 bg-warn-soft p-4 text-sm text-ink">
+        <div className="mb-6 rounded-[15px] bg-bad-soft p-4 text-rust">
           <strong>Claude isn't configured.</strong> Either remove <code>COACH_LLM=api</code> to use your Claude subscription through Claude Code, or add{" "}
           <code>ANTHROPIC_API_KEY</code> to <code>.env</code>, then restart the server.
         </div>

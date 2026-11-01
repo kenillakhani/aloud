@@ -1,4 +1,4 @@
-# How Articulate gets answers from Claude Code
+# How Aloud gets answers from Claude Code
 
 **In one line:** the server uses Anthropic's official **Claude Agent SDK**, which starts your installed, logged-in **Claude Code** as a child process. Each call sends it one prompt, reads its reply, and closes it. No API key is needed; usage counts against your Claude plan.
 

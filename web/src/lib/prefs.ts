@@ -12,11 +12,12 @@ export interface Prefs {
 }
 
 const DEFAULTS: Prefs = { autoListen: true, showCounterpartText: true, muted: false, rate: 1, theme: "system", timedPrep: true };
-const KEY = "articulate.prefs";
+const KEY = "aloud.prefs";
+const LEGACY_KEY = "articulate.prefs"; // pre-rename; read once so saved settings carry over
 
 function read(): Prefs {
   try {
-    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") };
+    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? localStorage.getItem(LEGACY_KEY) ?? "{}") };
   } catch {
     return DEFAULTS;
   }
@@ -25,9 +26,9 @@ function read(): Prefs {
 const listeners = new Set<(p: Prefs) => void>();
 let current = read();
 
-export function applyTheme(theme: Prefs["theme"]) {
-  if (theme === "system") delete document.documentElement.dataset.theme;
-  else document.documentElement.dataset.theme = theme;
+/** The design system is light-only; clear any theme stamp from older versions. */
+export function applyTheme(_theme?: Prefs["theme"]) {
+  delete document.documentElement.dataset.theme;
 }
 
 export function setPrefs(patch: Partial<Prefs>) {

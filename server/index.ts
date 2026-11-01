@@ -189,7 +189,7 @@ api.delete("/phrases/:id", (c) => {
 api.get("/export", (c) => {
   const tables = ["profile", "sessions", "turns", "skill_ratings", "skill_scores", "weakness_events", "levels", "phrases"];
   const dump = Object.fromEntries(tables.map((t) => [t, all(`SELECT * FROM ${t}`)]));
-  c.header("Content-Disposition", `attachment; filename="articulate-export-${localDate()}.json"`);
+  c.header("Content-Disposition", `attachment; filename="aloud-export-${localDate()}.json"`);
   return c.json(dump);
 });
 api.post("/reset", async (c) => {
@@ -209,7 +209,7 @@ if (config.isProd && fs.existsSync(dist)) {
 }
 
 serve({ fetch: app.fetch, port: config.port }, (info) => {
-  console.log(`\n  Articulate coach API on http://localhost:${info.port}`);
+  console.log(`\n  Aloud coach API on http://localhost:${info.port}`);
   const claude = config.llmProvider === "claude-code" ? `your Claude subscription via Claude Code (${config.model})` : llmReady() ? `API key (${config.model})` : "MISSING ANTHROPIC_API_KEY";
   console.log(`  Claude: ${claude} · speech: ${sttProvider()}\n`);
 });

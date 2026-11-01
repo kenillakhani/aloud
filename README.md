@@ -1,4 +1,4 @@
-# Articulate — a personal speaking gym
+# Aloud — a personal speaking gym
 
 A personal AI communication coach for closing the gap between **how well you think** and **how well you speak**: structured thinking out loud, fluency, confidence, persuasion, handling objections, selling, in professional and high-pressure situations.
 

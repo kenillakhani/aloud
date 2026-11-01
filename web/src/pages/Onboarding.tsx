@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
-import { ArrowRight, Mic, RotateCcw, Target, TrendingUp } from "lucide-react";
+import { Mic, RotateCcw, Target, TrendingUp } from "lucide-react";
 import { Logo } from "../components/Layout";
 import { ProfileForm } from "../components/ProfileForm";
-import { ErrorBox } from "../components/ui";
+import { ArrowButton, ErrorBox } from "../components/ui";
 import { api } from "../lib/api";
 import type { Profile } from "../../../shared/types";
 
@@ -35,46 +35,74 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
     }
   };
 
-  return (
-    <div className="min-h-screen px-4 py-10">
-      <div className="mx-auto max-w-2xl">
-        <Logo />
-        {step === 0 ? (
-          <div className="fade-up mt-10">
-            <h1 className="font-display text-4xl leading-tight text-ink">Close the gap between how well you think and how well you speak.</h1>
-            <p className="mt-4 text-ink-2 text-lg">
-              This is a speaking gym, not an English class. You'll practise real conversations out loud — with managers, CTOs, clients and interviewers — and get
-              coached like an athlete.
-            </p>
-            <div className="mt-8 grid sm:grid-cols-2 gap-3">
-              {LOOP.map((l, i) => (
-                <div key={l.title} className="card p-4">
-                  <div className="flex items-center gap-2 text-sm font-medium text-ink">
-                    <span className="flex size-6 items-center justify-center rounded-full bg-accent-soft text-accent text-xs">{i + 1}</span>
-                    <l.icon className="size-4 text-accent" /> {l.title}
-                  </div>
-                  <p className="mt-1.5 text-sm text-ink-2">{l.body}</p>
-                </div>
-              ))}
-            </div>
-            <button className="btn btn-primary mt-8" onClick={() => setStep(1)}>
-              Set up my coach <ArrowRight className="size-4" />
-            </button>
+  if (step === 0)
+    return (
+      <div className="band relative flex min-h-screen flex-col overflow-hidden">
+        <div className="flex h-[60px] items-center px-[15px] md:h-[76px] md:px-[30px]">
+          <Logo light />
+        </div>
+        {/* Word loop behind the headline */}
+        <div className="pointer-events-none absolute inset-x-0 top-[38%] -translate-y-1/2 select-none overflow-hidden whitespace-nowrap" aria-hidden>
+          <div className="marquee inline-flex font-display text-[64px] font-semibold tracking-[-0.4px] text-white/10 md:text-[100px]">
+            {[0, 1].map((k) => (
+              <span key={k} className="pr-8">
+                think · speak · structure · explain · persuade · handle objections · sell · think · speak · structure · explain · persuade · handle objections · sell ·{" "}
+              </span>
+            ))}
           </div>
-        ) : (
-          <div className="fade-up mt-10">
-            <h1 className="text-2xl font-semibold text-ink">Tell your coach about you</h1>
-            <p className="mt-1 text-ink-2">Scenarios and feedback are tailored to your real work. You can change this later.</p>
-            <div className="card mt-6 p-6">{profile ? <ProfileForm value={profile} onChange={setProfile} /> : "Loading…"}</div>
-            {error && <div className="mt-4"><ErrorBox message={error} /></div>}
-            <div className="mt-6 flex items-center gap-3">
-              <button className="btn btn-primary" disabled={!profile?.name.trim()} onClick={finish}>
-                Start with a 10-minute calibration <ArrowRight className="size-4" />
-              </button>
-              <span className="text-xs text-muted">Three short speaking reps to find your baseline.</span>
+        </div>
+        <div className="relative mt-auto px-[15px] pb-10 md:px-[30px] md:pb-20">
+          <div className="grid items-end gap-8 lg:grid-cols-[1fr_428px]">
+            <div>
+              <h1 className="max-w-[900px] text-[32px] text-white md:text-[54px]">
+                Close the gap between how well you think and how well you <span className="font-accent">speak.</span>
+              </h1>
+              <div className="mt-8">
+                <ArrowButton light onClick={() => setStep(1)}>
+                  Set up my coach
+                </ArrowButton>
+              </div>
             </div>
+            <p className="text-[16px] text-white/70">
+              A speaking gym, not an English class. Practise real conversations out loud — with managers, CTOs, clients and interviewers — and get coached like an
+              athlete.
+            </p>
+          </div>
+          <div className="mt-12 grid gap-px overflow-hidden rounded-[20px] bg-white/15 sm:grid-cols-2 lg:grid-cols-4">
+            {LOOP.map((l, i) => (
+              <div key={l.title} className="bg-black p-5">
+                <div className="flex items-center gap-3">
+                  <span className="icon-btn on-dark !size-9 font-display text-[14px] font-semibold">{i + 1}</span>
+                  <span className="font-display text-[16px] font-semibold">{l.title}</span>
+                </div>
+                <p className="mt-2 text-white/60">{l.body}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+
+  return (
+    <div className="min-h-screen px-[15px] pb-16 md:px-[30px]">
+      <div className="flex h-[60px] items-center md:h-[76px]">
+        <Logo />
+      </div>
+      <div className="fade-up mx-auto mt-6 max-w-[760px]">
+        <h1 className="t-h3 text-ink">Tell your coach about you</h1>
+        <p className="mt-3 text-[16px] text-ink-2">Scenarios and feedback are tailored to your real work. You can change this later.</p>
+        <div className="sheet mt-8 p-6 md:p-8">{profile ? <ProfileForm value={profile} onChange={setProfile} /> : "Loading…"}</div>
+        {error && (
+          <div className="mt-4">
+            <ErrorBox message={error} />
           </div>
         )}
+        <div className="mt-8 flex flex-wrap items-center gap-4">
+          <ArrowButton disabled={!profile?.name.trim()} onClick={finish}>
+            Start a 10-minute calibration
+          </ArrowButton>
+          <span className="text-muted">Three short speaking reps to find your baseline.</span>
+        </div>
       </div>
     </div>
   );

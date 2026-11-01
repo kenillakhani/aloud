@@ -45,9 +45,9 @@ export function TrendChart({
 
   if (points.length === 0)
     return (
-      <div className="card p-4">
-        <div className="text-sm font-medium text-ink">{title}</div>
-        <div className="h-24 flex items-center justify-center text-xs text-muted">Not enough data yet</div>
+      <div className="card p-5">
+        <div className="font-display text-[16px] font-semibold tracking-[-0.4px] text-ink">{title}</div>
+        <div className="h-24 flex items-center justify-center text-[12px] text-muted">Not enough data yet</div>
       </div>
     );
 
@@ -70,10 +70,10 @@ export function TrendChart({
   const hp = hover === null ? null : points[hover];
 
   return (
-    <div className="card p-4">
-      <div className="flex items-baseline justify-between">
-        <div className="text-sm font-medium text-ink">{title}</div>
-        <div className="text-xs text-muted tabular-nums">
+    <div className="card p-5">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <div className="font-display text-[16px] font-semibold tracking-[-0.4px] text-ink">{title}</div>
+        <div className="text-[12px] text-muted tabular-nums">
           latest <span className="text-ink font-medium">{fmt(last.y)}{unit}</span>
           {change !== null && Math.abs(change) >= 0.05 && (
             <span className={`ml-2 ${better ? "text-good" : "text-bad"}`}>
@@ -118,14 +118,14 @@ export function TrendChart({
         </svg>
         {hp && (
           <div
-            className="pointer-events-none absolute -top-2 z-10 -translate-x-1/2 -translate-y-full rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs shadow-lg"
+            className="pointer-events-none absolute -top-2 z-10 -translate-x-1/2 -translate-y-full rounded-[10px] bg-ink px-3 py-2 text-[12px] text-white"
             style={{ left: `${(x(hover!) / W) * 100}%` }}
           >
-            <div className="font-medium text-ink tabular-nums">
+            <div className="font-semibold tabular-nums">
               {fmt(hp.y)}
               {unit}
             </div>
-            <div className="text-muted">{hp.label ?? shortDate(hp.x)}</div>
+            <div className="text-white/60">{hp.label ?? shortDate(hp.x)}</div>
           </div>
         )}
       </div>
@@ -151,12 +151,12 @@ export function SkillBars({ ratings, compact }: { ratings: SkillRating[]; compac
               const val = r?.rating ?? null;
               return (
                 <div key={s.id} className="group flex items-center gap-3" title={`${s.label}: ${s.blurb}${r?.reps ? ` — ${r.reps} scored reps` : ""}`}>
-                  <div className={`${compact ? "w-40" : "w-48"} shrink-0 truncate text-xs text-ink-2`}>{s.label}</div>
-                  <div className="relative h-2 flex-1 rounded-full bg-surface-2">
+                  <div className={`${compact ? "w-40" : "w-48"} shrink-0 truncate text-[12px] text-ink-2`}>{s.label}</div>
+                  <div className="relative h-1.5 flex-1 rounded-full bg-bg">
                     {val !== null && <div className="absolute inset-y-0 left-0 rounded-full bg-[var(--chart-1)] transition-all duration-700" style={{ width: `${Math.max(3, val)}%` }} />}
-                    <div className="absolute inset-y-[-3px] left-[70%] w-px bg-muted/40" title="70 = solid professional" />
+                    <div className="absolute inset-y-[-4px] left-[70%] w-px bg-black/25" title="70 = solid professional" />
                   </div>
-                  <div className="w-16 shrink-0 text-right text-xs tabular-nums">
+                  <div className="w-16 shrink-0 text-right text-[12px] tabular-nums">
                     {val === null ? (
                       <span className="text-muted">—</span>
                     ) : (

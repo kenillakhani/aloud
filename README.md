@@ -16,7 +16,7 @@ cp .env.example .env        # add DEEPGRAM_API_KEY (recommended); Claude uses yo
 npm run dev                 # web on http://localhost:5173, API on :8787
 ```
 
-Use **Chrome or Edge** and allow microphone access. The first run walks you through a short profile, then a three-rep calibration workout that establishes your baseline.
+Use **Chrome or Edge** and allow microphone access. On the first run you pick a persona and add your name, then do a three-rep calibration workout that establishes your baseline.
 
 Production-style run: `npm run build && npm start`, then open http://localhost:8787.
 
@@ -42,9 +42,25 @@ The server ignores `ANTHROPIC_BASE_URL` and strips `ANTHROPIC_*` variables from 
 
 ## What's in it
 
+**Your plan: one thing at a time.** Practising everything at once and reading a long report doesn't change habits. The Plan page asks the coach to read every session you've done and build 4–6 *narrow* targets from your own mistakes (e.g. "a / an / the before a single thing", "past stories stay in the past", "point first, point last", "pause at the full stop"), each with a short rule and your own sentences as examples. You record a 90-second **benchmark**, then work on **one target at a time**. Each daily focus session climbs one ladder, all on that target: a quick refresher → **say it right** (read the corrected version of your own sentence out loud) → **fix it yourself** (only the wrong version is shown) → **short answers** (graded on the target alone) → a **drill** and a **5-minute conversation** judged on the target first. A target is mastered when a concrete checklist is met (10 lines said correctly, 6 of the last 8 short answers, 2 drills, 1 conversation, on 2+ different days). When all targets are done you **retest** the same benchmark question and compare scores per target, and listen to both recordings (`shared/plan.ts`, `server/coach/plan.ts`, `/plan`, `/train`).
+
+**Less feedback, more practice.** Reviews lead with one thing: the focus result in a plan session, or "Fix this first" otherwise. Everything else is folded under "Everything else your coach noticed". Every review has **Practise the corrected lines**: you say the coach's corrections out loud, then from memory, instead of only reading them.
+
+**Voice analysis.** While you speak, the browser measures loudness and pitch every 40 ms (auto-gain is off so volume is real); Deepgram's word timings place every pause. Code turns that into: volume, whether your voice fades at the end of sentences, melody (pitch variation in semitones, flat vs. expressive), pause placement (between ideas vs. mid-thought, after "the"/"to" or before a filler), longest stretch without a breath, and clarity. The coach sees these numbers too, and a plan can include a voice target graded straight from the audio (`shared/voice.ts`).
+
+**Win the conversation: game tape and rematches.** Correct sentences don't win meetings; the right point at the right moment does. After every conversation the coach also reviews the *game tape* (in parallel with the normal analysis, so no extra wait). It knows the counterpart's hidden agenda, so it can show what they really needed, whether you won, the turning point, and every one of your turns: what they needed at that moment, what you did, whether you gained or lost ground, the move that was needed (from a fixed playbook of 13: lead with the answer, acknowledge first, ask don't tell, set the agenda, prove it, tell a short story, reframe, speak in their terms, hold your ground, make the ask, close with a next step, pause for effect, own the room) and a better line. It flags **sequencing**: "you said this in turn 3; it belonged in turn 1". It ends with a 3–5 beat *winning path*, plus presence notes. **Play it again with this plan** starts a rematch: same person, same opening line, your game plan on screen. The rematch is judged beat by beat, and every attempt's score is shown side by side (4.6 → 5.6 → …). "Say the better lines first" practises the tape's lines out loud before you replay (`shared/conversation.ts`, `server/coach/gametape.ts`).
+
+**Sentence workshop.** Reading a stronger version doesn't teach you to produce one. The workshop takes one of your answers (from any review, or an old answer it picks for you) and lines it up with a stronger version piece by piece, naming the *move* that makes each piece better, from a fixed set of ten: answer first, one idea per sentence, cut the padding, name it exactly, who did what, signpost, plain words, say why it matters, end with the next step, say it with confidence. For each piece you say it **your way** first (graded on the move, with your own sentence tightened), then say the strong version. Finally you rebuild the whole answer from the outline alone. While a clear-thinking target is active in your plan, workshop reps count toward it (`shared/sentences.ts`, `server/coach/workshop.ts`, `/workshop`).
+
+**Level.** Beginner / intermediate / advanced, chosen in your profile or inferred from your ratings. Beginners get counterparts who speak simply, at most two priorities per review, and foundation targets first.
+
+**Personas**: instead of a long profile form, you pick who you're training to become: *Software engineer / lead*, *Salesperson*, *Negotiator*, *The Closer* (Harvey Specter energy: high-stakes negotiation, never blink), *The Rainmaker* (Wall Street trader energy: cold-calling whales, pitching trades, charm at the bar or on a first date), or *Something else*. The persona sets your role and priority situations, phrases the calibration reps, puts its own conversations first (Practice → "For you", and in the daily workout), and tells the coach what "great" sounds like for that persona when it scores you and writes rewrites (`shared/personas.ts`). Role, industry, goals and accent are optional, under "Fine-tune" in the form.
+
+**Recordings and listen-back**: every spoken answer is saved locally (`data/audio/`, git-ignored) and can be played back in the review transcript, next to "Fix this first", and before/after on retries. The next day, the Today page shows **Listen back**: yesterday's recordings, the moment the coach flagged, and what to listen for. A day later you hear yourself the way other people do. Turn recording off, or delete all recordings, in Settings.
+
 **Today**: a daily workout built from your weaknesses: a warm-up rep, a focus drill aimed at your current weak skill, and a live conversation that demands it. The page also shows your current focus and the coach's notes on you, recurring patterns with trends, skill ratings, and your streak.
 
-**Conversations**: 28 realistic scenarios across 10 categories: meetings, explaining technical ideas, managers & CTOs, disagreements, negotiation, interviews, sales, pitching, casual/networking and high-pressure moments. Each counterpart has a personality and a **hidden agenda** that drives how they react, and they speak out loud. At higher difficulty they probe, push back, cut in when you ramble, and concede nothing without good reasons.
+**Conversations**: 40 realistic scenarios across 10 categories: meetings, explaining technical ideas, managers & CTOs, disagreements, negotiation, interviews, sales, pitching, casual/networking and high-pressure moments. Each counterpart has a personality and a **hidden agenda** that drives how they react, and they speak out loud. At higher difficulty they probe, push back, cut in when you ramble, and concede nothing without good reasons.
 
 **Drills**: one-minute reps that attack the thought→speech gap directly: impromptu speaking, explain-it-simply, take a stance, the tough question, handle the objection, the 30-second pitch, the crisp update, and a phrasebook drill. Each drill gives prep time and a structure (PREP, STAR, SCR, ACRC…). Harder levels shrink the prep time, tighten the time limit, add follow-up questions and remove the structure cheat-sheet.
 
@@ -89,17 +105,21 @@ Sentence-streamed TTS  ◀──────────── deltas ───�
 
 ```
 shared/   skills.ts (skills, weakness tags, frameworks) · scenarios.ts (library, difficulty, drills)
-          metrics.ts (speech metrics) · types.ts (API types + analysis schemas)
+          metrics.ts (speech metrics) · voice.ts (vocal analysis) · plan.ts (targets, line checking, mastery)
+          sentences.ts (sentence moves) · conversation.ts (game tape, rematch) · personas.ts · types.ts (API types + analysis schemas)
 server/   index.ts (routes) · llm.ts (Claude: API or subscription) · claude-code.ts (Agent SDK provider)
           speech.ts (Deepgram STT/TTS) · db.ts (node:sqlite)
           coach/prompts.ts (all prompts) · coach/sessions.ts (session lifecycle, analysis, retries)
+          coach/plan.ts (learning plan: build, practise, grade, master) · coach/workshop.ts (sentence workshop) · coach/gametape.ts
+          audio.ts (recordings)
           engine/progression.ts (ratings, weaknesses, levels, focus, workouts) · engine/profile.ts
 web/src/  lib/audio.ts (mic + VAD + browser STT) · lib/voice.ts (streamed TTS) · lib/api.ts
-          pages/ (Today, Practice, Session, Review, Progress, Phrasebook, History, Settings, Onboarding)
-tests/    metrics + progression unit tests
+          lib/recorder.ts (push-to-talk for practice reps)
+          pages/ (Today, Plan, Train, Workshop, Practice, Session, Review, Progress, Phrasebook, History, Settings, Onboarding)
+tests/    metrics, progression, plan (line checking, mastery) and voice unit tests
 ```
 
-Data lives in `data/coach.db` (SQLite). Export it from Settings as JSON.
+Data lives in `data/coach.db` (SQLite), with your recordings in `data/audio/`. Export the database from Settings as JSON (recordings aren't included in the export).
 
 ## Costs and speed
 

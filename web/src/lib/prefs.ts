@@ -9,9 +9,11 @@ export interface Prefs {
   // prepare as long as you need, start when you press Space.
   timedPrep: boolean;
   theme: "system" | "light" | "dark";
+  // Save a recording of each answer so you can listen back to yourself later.
+  keepRecordings: boolean;
 }
 
-const DEFAULTS: Prefs = { autoListen: true, showCounterpartText: true, muted: false, rate: 1, theme: "system", timedPrep: true };
+const DEFAULTS: Prefs = { autoListen: true, showCounterpartText: true, muted: false, rate: 1, theme: "system", timedPrep: true, keepRecordings: true };
 const KEY = "aloud.prefs";
 const LEGACY_KEY = "articulate.prefs"; // pre-rename; read once so saved settings carry over
 

@@ -8,10 +8,31 @@ import { config, sttProvider } from "./config";
 import { all, db, json, run } from "./db";
 import { CoachError, llmReady } from "./llm";
 import { synthesize, transcribe, voiceModel } from "./speech";
+import { deleteAllAudio, recordingStats, saveTurnAudio, turnAudio } from "./audio";
 import { getProfile, saveProfile } from "./engine/profile";
 import { allLevels, getRatings, getStreak, getWeaknesses, getWorkout, parseDbDate, localDate, practiceMinutesThisWeek } from "./engine/progression";
-import { abandonSession, addUserTurn, completeSession, createRetry, createSession, listSessions, loadSession, prewarmCounterpart, streamCounterpart } from "./coach/sessions";
+import {
+  abandonSession,
+  addUserTurn,
+  completeSession,
+  createRematch,
+  createRetry,
+  createSession,
+  ensureGameTape,
+  listSessions,
+  loadSession,
+  markListened,
+  nextListenBack,
+  prewarmCounterpart,
+  streamCounterpart,
+} from "./coach/sessions";
 import type { ClientVoiceActivity, SpeechMetrics, TimedWord } from "../shared/metrics";
+import { parseFrames } from "../shared/voice";
+import { computeMetrics } from "../shared/metrics";
+import type { BuildPrompt, LineItem } from "../shared/plan";
+import { attemptsOf } from "./coach/gametape";
+import { createWorkshop, getWorkshop, gradeWorkshop, listWorkshops } from "./coach/workshop";
+import { buildPlan, buildPrompts, evaluateRep, linesForSession, linesForTarget, masterTarget, planView, selectTarget, startPlanSession } from "./coach/plan";
 import type { AppConfig, CreateSessionRequest, Dashboard, Phrase, Profile, ProgressData, RetryEvaluation } from "../shared/types";
 
 const app = new Hono();
@@ -42,7 +63,7 @@ api.post("/sessions/:id/prewarm", (c) => {
 api.get("/profile", (c) => c.json(getProfile()));
 api.put("/profile", async (c) => {
   const body = (await c.req.json()) as Partial<Profile>;
-  const allowed: (keyof Profile)[] = ["name", "role", "industry", "nativeLanguage", "goals", "priorities", "locale", "onboarded", "coachNotes"];
+  const allowed: (keyof Profile)[] = ["name", "persona", "level", "role", "industry", "nativeLanguage", "goals", "priorities", "locale", "onboarded", "coachNotes"];
   const patch = Object.fromEntries(Object.entries(body).filter(([k]) => allowed.includes(k as keyof Profile)));
   return c.json(saveProfile(patch));
 });
@@ -106,19 +127,17 @@ api.delete("/sessions/:id", (c) => {
   return c.json({ ok: true });
 });
 
-/** A spoken user turn: audio (transcribed server-side when Deepgram is set) or a browser transcript. */
-api.post("/sessions/:id/turns", async (c) => {
-  const id = c.req.param("id");
-  const form = await c.req.parseBody();
-  const vad = typeof form.vad === "string" ? (JSON.parse(form.vad) as ClientVoiceActivity) : null;
+/** Transcribes posted audio with Deepgram when configured, else uses the browser's transcript. */
+async function hear(form: Record<string, unknown>) {
   const clientText = typeof form.text === "string" ? form.text : "";
   let text = clientText;
   let words: TimedWord[] | null = null;
   let sttSource = "browser";
-  const audio = form.audio;
-  if (sttProvider() === "deepgram" && audio instanceof File && audio.size > 0) {
+  const audio = form.audio instanceof File && form.audio.size > 0 ? form.audio : null;
+  const audioBytes = audio ? new Uint8Array(await audio.arrayBuffer()) : null;
+  if (sttProvider() === "deepgram" && audio && audioBytes) {
     try {
-      const t = await transcribe(await audio.arrayBuffer(), audio.type, getProfile().locale);
+      const t = await transcribe(audioBytes.buffer as ArrayBuffer, audio.type, getProfile().locale);
       if (t.text.trim()) {
         text = t.text;
         words = t.words;
@@ -129,9 +148,52 @@ api.post("/sessions/:id/turns", async (c) => {
       console.warn("[stt] Deepgram failed, using browser transcript:", (err as Error).message);
     }
   }
+  return { text, words, sttSource, audio, audioBytes };
+}
+
+/** A spoken user turn: audio (transcribed server-side when Deepgram is set) or a browser transcript. */
+api.post("/sessions/:id/turns", async (c) => {
+  const id = c.req.param("id");
+  const form = await c.req.parseBody();
+  const vad = typeof form.vad === "string" ? (JSON.parse(form.vad) as ClientVoiceActivity) : null;
+  const frames = parseFrames(form.frames);
+  const { text, words, audio, audioBytes, ...heard } = await hear(form);
+  let { sttSource } = heard;
   if (typeof form.typed === "string" && form.typed === "1") sttSource = "typed";
   const prep = typeof form.prepSeconds === "string" ? Number(form.prepSeconds) : NaN;
-  return c.json(addUserTurn(id, { text, words, vad, sttSource, prepSeconds: Number.isFinite(prep) && prep >= 0 ? Math.round(prep) : null }));
+  const turn = addUserTurn(id, { text, words, vad, frames, sttSource, prepSeconds: Number.isFinite(prep) && prep >= 0 ? Math.round(prep) : null });
+  // Keep the recording so they can listen back later, unless they turned that off.
+  if (audio && audioBytes && form.keep !== "0") {
+    try {
+      saveTurnAudio(id, turn.idx, audioBytes, audio.type);
+      turn.audio = true;
+    } catch (err) {
+      console.warn("[audio] couldn't save recording:", (err as Error).message);
+    }
+  }
+  return c.json(turn);
+});
+
+/** The recording of one of the learner's turns. Supports Range so the player can seek. */
+api.get("/sessions/:id/turns/:idx/audio", (c) => {
+  const found = turnAudio(c.req.param("id"), Number(c.req.param("idx")));
+  if (!found) throw new CoachError("No recording for this turn", 404);
+  const data = fs.readFileSync(found.file);
+  const headers: Record<string, string> = { "Content-Type": found.mime, "Accept-Ranges": "bytes", "Cache-Control": "private, max-age=3600" };
+  const range = /^bytes=(\d*)-(\d*)$/.exec(c.req.header("range") ?? "");
+  if (range && (range[1] || range[2])) {
+    const size = data.byteLength;
+    let start = range[1] ? Number(range[1]) : size - Number(range[2]);
+    let end = range[1] && range[2] ? Number(range[2]) : size - 1;
+    start = Math.max(0, start);
+    end = Math.min(size - 1, end);
+    if (start > end) return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${size}` } });
+    return new Response(data.subarray(start, end + 1), {
+      status: 206,
+      headers: { ...headers, "Content-Range": `bytes ${start}-${end}/${size}`, "Content-Length": String(end - start + 1) },
+    });
+  }
+  return new Response(data, { headers: { ...headers, "Content-Length": String(data.byteLength) } });
 });
 
 /** Streams the counterpart's reply as server-sent events. */
@@ -152,7 +214,77 @@ api.post("/sessions/:id/reply", (c) => {
   });
 });
 
+// ── Learning plan ───────────────────────────────────────────────────────
+api.get("/plan", (c) => c.json(planView()));
+api.post("/plan", async (c) => {
+  await buildPlan();
+  return c.json(planView());
+});
+api.post("/plan/targets/:id/select", (c) => {
+  selectTarget(c.req.param("id"));
+  return c.json(planView());
+});
+api.post("/plan/targets/:id/master", (c) => {
+  masterTarget(c.req.param("id"));
+  return c.json(planView());
+});
+api.post("/plan/session", async (c) => {
+  const { kind, targetId } = (await c.req.json()) as { kind: "benchmark" | "retest" | "drill" | "conversation"; targetId?: string };
+  if (!["benchmark", "retest", "drill", "conversation"].includes(kind)) throw new CoachError("Unknown kind", 400);
+  return c.json(await startPlanSession(kind, targetId));
+});
+const count = (q: string | undefined, d: number) => Math.min(12, Math.max(1, Number(q) || d));
+api.get("/plan/targets/:id/lines", async (c) => c.json(await linesForTarget(c.req.param("id"), count(c.req.query("n"), 8))));
+api.get("/plan/targets/:id/prompts", async (c) => c.json(await buildPrompts(c.req.param("id"), count(c.req.query("n"), 4))));
+api.get("/sessions/:id/lines", (c) => c.json(linesForSession(c.req.param("id"))));
+
+/** One practice rep: say a line, fix a line, or a short answer. Graded on the target only. */
+api.post("/reps", async (c) => {
+  const form = await c.req.parseBody();
+  const kind = form.kind;
+  if (kind !== "shadow" && kind !== "fix" && kind !== "build") throw new CoachError("Unknown rep kind", 400);
+  const item = typeof form.item === "string" ? (JSON.parse(form.item) as LineItem | BuildPrompt) : null;
+  if (!item) throw new CoachError("Missing item", 400);
+  const { text, words } = await hear(form);
+  if (!text.trim()) throw new CoachError("I didn't catch anything. Check your microphone and try again.", 422);
+  const vad = typeof form.vad === "string" ? (JSON.parse(form.vad) as ClientVoiceActivity) : null;
+  const metrics = computeMetrics({ text, words, vad, frames: parseFrames(form.frames) });
+  const targetId = typeof form.targetId === "string" && form.targetId ? form.targetId : null;
+  return c.json(await evaluateRep({ targetId, kind, item, said: text.trim(), metrics }));
+});
+
+// ── Sentence workshop ───────────────────────────────────────────────────
+api.get("/workshops", (c) => c.json(listWorkshops()));
+api.post("/workshops", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { sessionId?: string; turnIdx?: number };
+  return c.json(await createWorkshop(body));
+});
+api.get("/workshops/:id", (c) => c.json(getWorkshop(c.req.param("id"))));
+api.post("/workshops/:id/attempt", async (c) => {
+  const form = await c.req.parseBody();
+  const mode = form.mode;
+  if (mode !== "try" && mode !== "model" && mode !== "full") throw new CoachError("Unknown mode", 400);
+  const { text } = await hear(form);
+  if (!text.trim()) throw new CoachError("I didn't catch anything. Check your microphone and try again.", 422);
+  return c.json(await gradeWorkshop(c.req.param("id"), { mode, step: Number(form.step) || 0, said: text }));
+});
+
+// ── Listen back ─────────────────────────────────────────────────────────
+api.get("/listen-back", (c) => c.json(nextListenBack()));
+api.post("/sessions/:id/listened", (c) => {
+  markListened(c.req.param("id"));
+  return c.json({ ok: true });
+});
+api.get("/recordings", (c) => c.json(recordingStats()));
+api.delete("/recordings", (c) => {
+  deleteAllAudio();
+  return c.json({ ok: true });
+});
+
 api.post("/sessions/:id/complete", async (c) => c.json(await completeSession(c.req.param("id"))));
+api.post("/sessions/:id/rematch", async (c) => c.json(await createRematch(c.req.param("id"))));
+api.post("/sessions/:id/game-tape", async (c) => c.json(await ensureGameTape(c.req.param("id"))));
+api.get("/sessions/:id/attempts", (c) => c.json(attemptsOf(c.req.param("id"))));
 api.post("/sessions/:id/retry", async (c) => {
   const body = (await c.req.json().catch(() => ({}))) as { turnIndex?: number };
   return c.json(createRetry(c.req.param("id"), body.turnIndex));
@@ -187,7 +319,7 @@ api.delete("/phrases/:id", (c) => {
 
 // ── Data export / reset ─────────────────────────────────────────────────
 api.get("/export", (c) => {
-  const tables = ["profile", "sessions", "turns", "skill_ratings", "skill_scores", "weakness_events", "levels", "phrases"];
+  const tables = ["profile", "sessions", "turns", "skill_ratings", "skill_scores", "weakness_events", "levels", "phrases", "plans", "reps", "lines", "workshops"];
   const dump = Object.fromEntries(tables.map((t) => [t, all(`SELECT * FROM ${t}`)]));
   c.header("Content-Disposition", `attachment; filename="aloud-export-${localDate()}.json"`);
   return c.json(dump);
@@ -195,7 +327,8 @@ api.get("/export", (c) => {
 api.post("/reset", async (c) => {
   const { confirm } = (await c.req.json()) as { confirm?: string };
   if (confirm !== "RESET") throw new CoachError("Type RESET to confirm", 400);
-  db.exec("DELETE FROM turns; DELETE FROM skill_scores; DELETE FROM weakness_events; DELETE FROM sessions; DELETE FROM skill_ratings; DELETE FROM levels; DELETE FROM workouts; DELETE FROM phrases; DELETE FROM profile;");
+  db.exec("DELETE FROM turns; DELETE FROM skill_scores; DELETE FROM weakness_events; DELETE FROM sessions; DELETE FROM skill_ratings; DELETE FROM levels; DELETE FROM workouts; DELETE FROM phrases; DELETE FROM profile; DELETE FROM plans; DELETE FROM reps; DELETE FROM lines; DELETE FROM workshops;");
+  deleteAllAudio();
   return c.json({ ok: true });
 });
 

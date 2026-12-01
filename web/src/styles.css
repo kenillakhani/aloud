@@ -275,7 +275,7 @@ body {
   transition: border-color 0.3s ease;
 }
 textarea.input { border-radius: 20px; }
-.input::placeholder { color: rgb(0 0 0 / 0.5); }
+.input::placeholder { color: rgb(0 0 0 / 0.6); }
 .input:focus { border-color: var(--text); }
 
 /* Label step: 12px, used for small uppercase section labels. */

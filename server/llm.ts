@@ -37,8 +37,26 @@ function translateError(err: unknown): never {
   throw err;
 }
 
+/** Models sometimes leave JSON escapes in prose (a literal \" in the coach's text). Strip them from every string. */
+function tidy<T>(v: T): T {
+  if (typeof v === "string") return v.replace(/\\"/g, '"').replace(/\\n/g, " ") as T;
+  if (Array.isArray(v)) return v.map(tidy) as T;
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, tidy(x)])) as T;
+  return v;
+}
+
 /** One structured call validated against a Zod schema. */
 export async function structured<T extends z.ZodType>(opts: {
+  system: System;
+  prompt: string;
+  schema: T;
+  effort: Effort;
+  maxTokens?: number;
+}): Promise<z.infer<T>> {
+  return tidy(await structuredRaw(opts));
+}
+
+async function structuredRaw<T extends z.ZodType>(opts: {
   system: System;
   prompt: string;
   schema: T;

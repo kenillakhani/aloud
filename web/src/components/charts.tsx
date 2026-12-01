@@ -20,6 +20,7 @@ export function TrendChart({
   target,
   height = 150,
   lowerIsBetter,
+  neutral,
 }: {
   points: Point[];
   title: string;
@@ -28,6 +29,8 @@ export function TrendChart({
   target?: { value: number; label: string };
   height?: number;
   lowerIsBetter?: boolean;
+  /** Change is neither good nor bad (e.g. pace): don't colour it. */
+  neutral?: boolean;
 }) {
   const ref = useRef<SVGSVGElement>(null);
   const [hover, setHover] = useState<number | null>(null);
@@ -76,7 +79,7 @@ export function TrendChart({
         <div className="text-[12px] text-muted tabular-nums">
           latest <span className="text-ink font-medium">{fmt(last.y)}{unit}</span>
           {change !== null && Math.abs(change) >= 0.05 && (
-            <span className={`ml-2 ${better ? "text-good" : "text-bad"}`}>
+            <span className={`ml-2 ${neutral ? "text-ink-2" : better ? "text-good-ink" : "text-bad"}`}>
               {change > 0 ? "+" : ""}
               {fmt(change)}
               {unit} since first
@@ -154,18 +157,19 @@ export function SkillBars({ ratings, compact }: { ratings: SkillRating[]; compac
                   <div className={`${compact ? "w-40" : "w-48"} shrink-0 truncate text-[12px] text-ink-2`}>{s.label}</div>
                   <div className="relative h-1.5 flex-1 rounded-full bg-bg">
                     {val !== null && <div className="absolute inset-y-0 left-0 rounded-full bg-[var(--chart-1)] transition-all duration-700" style={{ width: `${Math.max(3, val)}%` }} />}
-                    <div className="absolute inset-y-[-4px] left-[70%] w-px bg-black/25" title="70 = solid professional" />
+                    <div className="absolute inset-y-[-4px] left-[70%] w-px bg-black/25" title="7 out of 10 = solid professional" />
                   </div>
                   <div className="w-16 shrink-0 text-right text-[12px] tabular-nums">
                     {val === null ? (
                       <span className="text-muted">—</span>
                     ) : (
                       <>
-                        <span className="text-ink font-medium">{Math.round(val)}</span>
-                        {r.delta !== null && r.delta !== 0 && (
-                          <span className={`ml-1 ${r.delta > 0 ? "text-good" : "text-bad"}`}>
+                        {/* Shown out of 10, like every other score in the app. */}
+                        <span className="text-ink font-medium">{(val / 10).toFixed(1)}</span>
+                        {r.delta !== null && Math.abs(r.delta) >= 1 && (
+                          <span className={`ml-1 ${r.delta > 0 ? "text-good-ink" : "text-bad"}`}>
                             {r.delta > 0 ? "▲" : "▼"}
-                            {Math.abs(r.delta)}
+                            {(Math.abs(r.delta) / 10).toFixed(1)}
                           </span>
                         )}
                       </>

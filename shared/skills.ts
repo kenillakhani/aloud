@@ -15,6 +15,7 @@ export const SKILLS = [
   { id: "explaining", label: "Explaining & defending ideas", group: "Influence", blurb: "Making complex ideas simple and holding your ground under scrutiny." },
   { id: "objections", label: "Handling questions & objections", group: "Influence", blurb: "Staying composed, acknowledging, answering directly and reframing." },
   { id: "selling", label: "Selling & negotiation", group: "Influence", blurb: "Discovery, value framing, trading concessions, closing." },
+  { id: "voice", label: "Voice", group: "Delivery", blurb: "How you sound: volume, melody, pauses in the right places, clear words." },
 ] as const;
 
 export type SkillId = (typeof SKILLS)[number]["id"];
@@ -37,6 +38,9 @@ export const WEAKNESS_TAGS = [
   { id: "article_errors", skill: "grammar", label: "Articles (a / an / the)", tip: "'The' for something specific both of you know; 'a' for one of many; none for general plurals." },
   { id: "preposition_errors", skill: "grammar", label: "Prepositions", tip: "Learn prepositions as chunks: 'depend on', 'discuss (no 'about')', 'responsible for'." },
   { id: "word_order", skill: "grammar", label: "Word order & question forms", tip: "Indirect questions keep statement order: 'Can you tell me what the issue IS?'." },
+  { id: "verb_form_errors", skill: "grammar", label: "Wrong verb form", tip: "After did / didn't / will / can / to, use the base verb: 'didn't go', 'can proceed', not 'didn't gone'." },
+  { id: "plural_errors", skill: "grammar", label: "Singular / plural", tip: "One person, two people. 'Everyone is', 'all the things are'. Countable nouns need a or the." },
+  { id: "translated_phrasing", skill: "grammar", label: "Translated from your first language", tip: "Some phrases don't carry over ('no any', 'then also'). Learn the English chunk as a whole." },
   // vocabulary
   { id: "vague_words", skill: "vocabulary", label: "Vague words", tip: "Swap 'thing / stuff / good / issue' for the specific noun or number." },
   { id: "repetitive_words", skill: "vocabulary", label: "Repeating the same words", tip: "Have two alternatives ready for your go-to words (e.g. 'important' → 'critical', 'a priority')." },
@@ -86,6 +90,12 @@ export const WEAKNESS_TAGS = [
   { id: "weak_close", skill: "selling", label: "Weak or missing close", tip: "Propose a concrete next step with a date: 'Shall we do a pilot starting Monday?'" },
   { id: "conceding_without_trade", skill: "selling", label: "Conceding without getting something back", tip: "Never give without getting: 'If I can do X, can you do Y?'" },
   { id: "talking_too_much", skill: "selling", label: "Talking more than listening", tip: "Stop after your point and ask a question. Let them fill the silence." },
+  // voice
+  { id: "monotone", skill: "voice", label: "Flat, monotone voice", tip: "Lift your voice on the one word that matters in each sentence." },
+  { id: "quiet_voice", skill: "voice", label: "Speaking too softly", tip: "Speak to the back wall. Breathe before the sentence, not halfway through it." },
+  { id: "misplaced_pauses", skill: "voice", label: "Pauses in the wrong places", tip: "Pause after a full idea, never after 'the', 'to' or 'is'." },
+  { id: "no_pauses", skill: "voice", label: "No pauses (rushing)", tip: "Stop for a full second after each key point. It gives them time to understand." },
+  { id: "unclear_articulation", skill: "voice", label: "Swallowed words", tip: "Open your mouth on vowels and finish the last consonant of each word." },
 ] as const satisfies ReadonlyArray<{ id: string; skill: SkillId; label: string; tip: string }>;
 
 export type WeaknessTag = (typeof WEAKNESS_TAGS)[number]["id"];

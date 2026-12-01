@@ -1,4 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { PERSONAS, personaById } from "../shared/personas";
+import { SCENARIOS, scenarioById } from "../shared/scenarios";
 
 // Use an in-memory database for engine tests.
 process.env.COACH_DB = ":memory:";
@@ -64,5 +66,26 @@ describe("workout", () => {
   it("picks a scenario that targets the focus skill", () => {
     const s = engine.pickScenario("objections", [], [], "2026-01-02");
     expect(s.targetSkills).toContain("objections");
+  });
+  it("prefers the persona's own conversations", () => {
+    const closer = personaById.closer.scenarioIds;
+    for (const seed of ["a", "b", "c", "d"]) {
+      expect(closer).toContain(engine.pickScenario("confidence", ["technical"], [], seed, closer).id);
+    }
+  });
+  it("phrases the calibration for the chosen persona", () => {
+    const trader = engine.calibrationFor("trader");
+    expect(trader.map((i) => i.id)).toEqual(["cal-1", "cal-2", "cal-3"]);
+    expect(trader[1].fixedPrompt?.prompt).toMatch(/trade/i);
+    expect(engine.calibrationFor(null)).toHaveLength(3);
+  });
+});
+
+describe("personas", () => {
+  it("only recommend scenarios that exist", () => {
+    for (const p of PERSONAS) for (const id of p.scenarioIds) expect(scenarioById[id], `${p.id} → ${id}`).toBeDefined();
+  });
+  it("have unique scenario ids across the library", () => {
+    expect(new Set(SCENARIOS.map((s) => s.id)).size).toBe(SCENARIOS.length);
   });
 });

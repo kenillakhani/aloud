@@ -107,7 +107,7 @@ export function ScoreRing({ score, size = 96, label, onDark }: { score: number |
         <span className={`font-display font-semibold tabular-nums tracking-[-0.4px] ${onDark ? "text-white" : "text-ink"}`} style={{ fontSize: size / 3.2 }}>
           {score === null ? "–" : score.toFixed(1)}
         </span>
-        {label && <span className={`text-[10px] uppercase ${onDark ? "text-white/60" : "text-muted"}`}>{label}</span>}
+        {label && <span className={`text-[12px] ${onDark ? "text-white/70" : "text-muted"}`}>{label}</span>}
       </div>
     </div>
   );
@@ -142,7 +142,7 @@ export function MetricStrip({ m, sttSource }: { m: SpeechMetrics; sttSource?: st
   const fillerNote = sttSource === "browser" ? " (browser recognition drops some 'um/uh', so this may undercount)" : "";
   return (
     <div className="hairline-grid grid-cols-2 overflow-hidden rounded-[20px] border-x border-line sm:grid-cols-5">
-      <MetricTile label="Pace" value={m.wpm === null ? "–" : String(m.wpm)} unit="wpm" rating={rateMetric("wpm", m.wpm)} hint="Words per minute. Conversational sweet spot is roughly 120–160." />
+      <MetricTile label="Pace" value={m.wpm === null ? "–" : String(m.wpm)} unit="words/min" rating={rateMetric("wpm", m.wpm)} hint="Words per minute. A comfortable speaking pace is roughly 120–160." />
       <MetricTile
         label="Fillers"
         value={m.fillersPerMin === null ? String(m.fillerCount) : String(m.fillersPerMin)}
@@ -152,7 +152,7 @@ export function MetricStrip({ m, sttSource }: { m: SpeechMetrics; sttSource?: st
       />
       <MetricTile label="Time to start" value={m.latencySeconds === null ? "–" : String(m.latencySeconds)} unit="s" rating={rateMetric("latencySeconds", m.latencySeconds)} hint="How long before your first word. Under 2s feels confident; use a bridge phrase to buy time." />
       <MetricTile label="Long pauses" value={String(m.longPauseCount)} unit="≥2s" rating={m.timingSource === "none" ? null : rateMetric("longPauseCount", m.longPauseCount)} hint="Silences of 2 seconds or more in the middle of your answer." />
-      <MetricTile label="Hedges" value={String(m.hedgeCount)} rating={rateMetric("hedgeCount", m.hedgeCount)} hint="I think, maybe, kind of, sort of, I guess… Fine occasionally; costly in recommendations." />
+      <MetricTile label="Softening words" value={String(m.hedgeCount)} rating={rateMetric("hedgeCount", m.hedgeCount)} hint="I think, maybe, kind of, sort of, I guess… Fine sometimes; they weaken a recommendation." />
     </div>
   );
 }
@@ -202,7 +202,7 @@ export function EmptyState({ icon: Icon, title, body, action }: { icon: typeof C
 
 export function Trend({ trend }: { trend: "improving" | "worsening" | "stable" | "new" }) {
   const map = {
-    improving: { t: "↓ improving", c: "text-good" },
+    improving: { t: "↓ improving", c: "text-good-ink" },
     worsening: { t: "↑ more often", c: "text-bad" },
     stable: { t: "→ steady", c: "text-muted" },
     new: { t: "recent", c: "text-ink-2" },

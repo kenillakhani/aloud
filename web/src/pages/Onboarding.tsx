@@ -64,8 +64,8 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
               </div>
             </div>
             <p className="text-[16px] text-white/70">
-              A speaking gym, not an English class. Practise real conversations out loud — with managers, CTOs, clients and interviewers — and get coached like an
-              athlete.
+              A speaking gym, not an English class. Practise real conversations out loud — with CTOs, buyers, opposing counsel, even a first date — and get coached
+              like an athlete.
             </p>
           </div>
           <div className="mt-12 grid gap-px overflow-hidden rounded-[20px] bg-white/15 sm:grid-cols-2 lg:grid-cols-4">
@@ -89,8 +89,10 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
         <Logo />
       </div>
       <div className="fade-up mx-auto mt-6 max-w-[760px]">
-        <h1 className="t-h3 text-ink">Tell your coach about you</h1>
-        <p className="mt-3 text-[16px] text-ink-2">Scenarios and feedback are tailored to your real work. You can change this later.</p>
+        <h1 className="t-h3 text-ink">Who do you want to sound like?</h1>
+        <p className="mt-3 text-[16px] text-ink-2">
+          Pick a persona and add your name. Your conversations, calibration and feedback are built around it. Change it any time in Settings.
+        </p>
         <div className="sheet mt-8 p-6 md:p-8">{profile ? <ProfileForm value={profile} onChange={setProfile} /> : "Loading…"}</div>
         {error && (
           <div className="mt-4">
@@ -98,7 +100,7 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
           </div>
         )}
         <div className="mt-8 flex flex-wrap items-center gap-4">
-          <ArrowButton disabled={!profile?.name.trim()} onClick={finish}>
+          <ArrowButton disabled={!profile?.name.trim() || !profile.persona} onClick={finish}>
             Start a 10-minute calibration
           </ArrowButton>
           <span className="text-muted">Three short speaking reps to find your baseline.</span>

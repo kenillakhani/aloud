@@ -3,6 +3,8 @@ import type { Profile } from "../../shared/types";
 
 const DEFAULT_PROFILE: Profile = {
   name: "",
+  persona: null,
+  level: null,
   role: "",
   industry: "",
   nativeLanguage: "",

@@ -1,8 +1,55 @@
 import type { ClientVoiceActivity } from "../../../shared/metrics";
+import type { VoiceFrames } from "../../../shared/voice";
 
 const FRAME_MS = 40;
 const ONSET_FRAMES = 4; // ~160ms of voice counts as speech starting
 const PAUSE_MS = 700; // silences shorter than this are natural rhythm, not pauses
+
+/**
+ * Pitch of one frame by normalised autocorrelation, on a 2× decimated signal
+ * (enough for speech, 70–400 Hz, and four times cheaper). Returns 0 when the
+ * frame isn't clearly periodic (unvoiced sounds, noise, silence).
+ */
+export function detectPitch(buf: Float32Array, sampleRate: number): number {
+  const n = buf.length >> 1;
+  const x = new Float32Array(n);
+  for (let i = 0; i < n; i++) x[i] = (buf[2 * i] + buf[2 * i + 1]) / 2;
+  const sr = sampleRate / 2;
+  const minLag = Math.floor(sr / 400);
+  const maxLag = Math.min(n - 1, Math.ceil(sr / 70));
+  let energy = 0;
+  for (let i = 0; i < n; i++) energy += x[i] * x[i];
+  if (energy < 1e-6) return 0;
+  let best = 0;
+  let bestLag = 0;
+  const corr = new Float32Array(maxLag + 1);
+  for (let lag = minLag; lag <= maxLag; lag++) {
+    let c = 0;
+    let e1 = 0;
+    let e2 = 0;
+    for (let i = 0; i + lag < n; i++) {
+      c += x[i] * x[i + lag];
+      e1 += x[i] * x[i];
+      e2 += x[i + lag] * x[i + lag];
+    }
+    const r = c / Math.sqrt(e1 * e2 + 1e-12);
+    corr[lag] = r;
+    if (r > best) {
+      best = r;
+      bestLag = lag;
+    }
+  }
+  // A peak at the edge of the search range is an artefact, not a pitch.
+  if (best < 0.6 || bestLag <= minLag || bestLag >= maxLag) return 0;
+  // Prefer the shortest lag that's nearly as good (avoids picking an octave too low).
+  for (let lag = minLag; lag < bestLag; lag++) {
+    if (corr[lag] > best * 0.93 && corr[lag] >= corr[lag - 1] && corr[lag] >= corr[lag + 1]) {
+      bestLag = lag;
+      break;
+    }
+  }
+  return Math.round(sr / bestLag);
+}
 
 /**
  * Microphone capture + lightweight voice-activity detection. The VAD gives us
@@ -23,6 +70,8 @@ export class Mic {
   private lastVoice: number | null = null;
   private silenceStart: number | null = null;
   private pauses: { startMs: number; endMs: number }[] = [];
+  private frameDb: number[] = [];
+  private frameF0: number[] = [];
   onLevel: (level: number) => void = () => {};
 
   get isOpen() {
@@ -32,12 +81,13 @@ export class Mic {
   async open() {
     if (this.stream) return;
     this.stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      // Auto gain is off so the coach can hear how loud you really are (and whether you fade).
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false },
     });
     this.ctx = new AudioContext();
     const src = this.ctx.createMediaStreamSource(this.stream);
     this.analyser = this.ctx.createAnalyser();
-    this.analyser.fftSize = 1024;
+    this.analyser.fftSize = 2048; // ~43ms window: long enough to track a low speaking voice
     src.connect(this.analyser);
   }
 
@@ -46,6 +96,8 @@ export class Mic {
     void this.ctx?.resume();
     this.chunks = [];
     this.pauses = [];
+    this.frameDb = [];
+    this.frameF0 = [];
     this.speechStart = null;
     this.lastVoice = null;
     this.silenceStart = null;
@@ -66,6 +118,8 @@ export class Mic {
       const voiced = rms > threshold;
       if (!voiced) this.noiseFloor = this.noiseFloor * 0.97 + rms * 0.03; // adapt to the room
       this.onLevel(Math.min(1, rms / 0.12));
+      this.frameDb.push(Math.round(20 * Math.log10(rms + 1e-9) * 10) / 10);
+      this.frameF0.push(voiced ? detectPitch(buf, this.ctx!.sampleRate) : 0);
 
       if (voiced) {
         this.voiceRun++;
@@ -97,7 +151,7 @@ export class Mic {
     return this.recorder ? performance.now() - this.startedAt : 0;
   }
 
-  async stop(): Promise<{ blob: Blob; vad: ClientVoiceActivity }> {
+  async stop(): Promise<{ blob: Blob; vad: ClientVoiceActivity; frames: VoiceFrames }> {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
     const durationMs = Math.round(performance.now() - this.startedAt);
@@ -117,6 +171,7 @@ export class Mic {
         speechEndMs: this.lastVoice === null ? null : Math.round(this.lastVoice),
         pauses: this.pauses,
       },
+      frames: { hopMs: FRAME_MS, db: this.frameDb, f0: this.frameF0 },
     };
   }
 

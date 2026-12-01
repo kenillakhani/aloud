@@ -3,7 +3,8 @@ import { z } from "zod";
 import type Anthropic from "@anthropic-ai/sdk";
 import { all, get, json, run } from "../db";
 import { CoachError, llmReady, prewarmReply, releaseReply, streamReply, structured, text } from "../llm";
-import { computeMetrics, aggregateMetrics, type ClientVoiceActivity, type SpeechMetrics, type TimedWord } from "../../shared/metrics";
+import { computeMetrics, aggregateMetrics, rateMetric, type ClientVoiceActivity, type SpeechMetrics, type TimedWord } from "../../shared/metrics";
+import { describeVoice, type VoiceFrames } from "../../shared/voice";
 import {
   CATEGORIES,
   DIFFICULTY,
@@ -19,17 +20,24 @@ import {
 import { FRAMEWORKS, SKILL_IDS, skillById, tagById, type SkillId } from "../../shared/skills";
 import {
   AnalysisSchema,
+  FocusResultSchema,
   RetryEvaluationSchema,
   type Analysis,
   type CreateSessionRequest,
+  type ListenBack,
   type RetryEvaluation,
   type Session,
   type SessionBrief,
   type SessionSummary,
   type Turn,
 } from "../../shared/types";
+import { deleteSessionAudio, turnAudio } from "../audio";
+import { activeTargetInfo, focusInstructions, getPlan, onPlanSessionComplete, recordObservedTarget, saveAnalysisLines } from "./plan";
+import { AREA_LABEL } from "../../shared/plan";
+import { RematchResultSchema, type GameTape } from "../../shared/conversation";
+import { generateGameTape, rematchBrief, rematchInstructions, saveGameTape } from "./gametape";
 import { getProfile, saveProfile } from "../engine/profile";
-import { applyAnalysis, getLevel, getWeaknesses, getWorkout, getRatings } from "../engine/progression";
+import { applyAnalysis, effectiveLevel, getLevel, getWeaknesses, getWorkout, getRatings, localDate } from "../engine/progression";
 import {
   ANALYST_SYSTEM,
   END_MARKER,
@@ -63,6 +71,7 @@ interface SessionRow {
   retry_eval: string | null;
   metrics: string | null;
   level_change: string | null;
+  game_tape: string | null;
   created_at: string;
   completed_at: string | null;
 }
@@ -74,10 +83,18 @@ function getRow(id: string): SessionRow {
 }
 
 function getTurns(id: string): Turn[] {
-  return all<{ idx: number; role: Turn["role"]; text: string; metrics: string | null; stt_source: string | null; created_at: string }>(
-    "SELECT idx, role, text, metrics, stt_source, created_at FROM turns WHERE session_id = ? ORDER BY idx",
+  return all<{ idx: number; role: Turn["role"]; text: string; metrics: string | null; stt_source: string | null; audio: string | null; created_at: string }>(
+    "SELECT idx, role, text, metrics, stt_source, audio, created_at FROM turns WHERE session_id = ? ORDER BY idx",
     id,
-  ).map((t) => ({ idx: t.idx, role: t.role, text: t.text, metrics: json<SpeechMetrics>(t.metrics), sttSource: t.stt_source, createdAt: t.created_at }));
+  ).map((t) => ({
+    idx: t.idx,
+    role: t.role,
+    text: t.text,
+    metrics: json<SpeechMetrics>(t.metrics),
+    sttSource: t.stt_source,
+    audio: !!t.audio,
+    createdAt: t.created_at,
+  }));
 }
 
 export function loadSession(id: string): Session {
@@ -99,6 +116,7 @@ export function loadSession(id: string): Session {
     retryEvaluation: json<RetryEvaluation>(r.retry_eval),
     metrics: json<SpeechMetrics>(r.metrics),
     levelChange: json(r.level_change),
+    gameTape: json<GameTape>(r.game_tape),
     createdAt: r.created_at,
     completedAt: r.completed_at,
     turns: getTurns(id),
@@ -116,6 +134,7 @@ export function listSessions(limit = 50): SessionSummary[] {
     id: r.id,
     mode: r.mode,
     title: r.title,
+    attempt: json<SessionBrief>(r.brief)?.rematch?.attempt ?? 1,
     category: r.category as CategoryId | null,
     drillType: r.drill_type as DrillType | null,
     difficulty: r.difficulty as Level,
@@ -189,6 +208,13 @@ function briefFromScenario(s: Scenario, focusSkill: SkillId | null): SessionBrie
   };
 }
 
+/** A plan session is judged on one target: say so in the brief the learner sees. */
+function withPlan(brief: SessionBrief, plan: CreateSessionRequest["plan"]): SessionBrief {
+  if (!plan) return brief;
+  const t = plan.target;
+  return t ? { ...brief, plan, objective: `${brief.objective} Your focus: ${t.goal}`, successCriteria: [`${AREA_LABEL[t.area]} focus: ${t.goal}`, ...brief.successCriteria] } : { ...brief, plan };
+}
+
 function findWorkoutItem(ref: string | undefined) {
   if (!ref) return undefined;
   const [date, ...rest] = ref.split(":");
@@ -211,7 +237,7 @@ export async function createSession(req: CreateSessionRequest): Promise<Session>
         scenarioId: scenario.id,
         difficulty,
         title: scenario.title,
-        brief: briefFromScenario(scenario, focus && scenario.targetSkills.includes(focus) ? focus : (scenario.targetSkills[0] ?? focus)),
+        brief: withPlan(briefFromScenario(scenario, focus && scenario.targetSkills.includes(focus) ? focus : (scenario.targetSkills[0] ?? focus)), req.plan),
         workoutItem: req.workoutItem,
       }),
     );
@@ -222,7 +248,8 @@ export async function createSession(req: CreateSessionRequest): Promise<Session>
     if (!type || !drillById[type]) throw new CoachError("Unknown drill type", 400);
     const difficulty = clampLevel(req.difficulty, getLevel(`drill:${type}`));
     const drill = drillById[type];
-    const timing = DRILL_TIMING[difficulty];
+    const benchmark = req.plan?.role === "benchmark" || req.plan?.role === "retest";
+    const timing = benchmark ? { prepSeconds: 20, speakSeconds: 90, followUps: 0 } : DRILL_TIMING[difficulty];
     let extraInstruction: string | undefined;
     if (type === "phrases") {
       const phrases = all<{ phrase: string }>("SELECT phrase FROM phrases ORDER BY practiced ASC, created_at DESC LIMIT 3").map((p) => p.phrase);
@@ -230,9 +257,13 @@ export async function createSession(req: CreateSessionRequest): Promise<Session>
       extraInstruction = `Use these expressions naturally in your answer: ${phrases.map((p) => `“${p}”`).join(", ")}`;
       run(`UPDATE phrases SET practiced = practiced + 1 WHERE phrase IN (${phrases.map(() => "?").join(",")})`, ...phrases);
     }
-    const generated = workoutItem?.fixedPrompt
-      ? { title: workoutItem.label, prompt: workoutItem.fixedPrompt.prompt, audience: workoutItem.fixedPrompt.audience, context: "" }
-      : await generateDrill(type, difficulty, extraInstruction);
+    const planTarget = req.plan?.target;
+    if (planTarget) extraInstruction = `Focus on one thing only: ${planTarget.goal}`;
+    const generated = req.fixedPrompt
+      ? { title: req.fixedPrompt.title, prompt: req.fixedPrompt.prompt, audience: req.fixedPrompt.audience, context: "" }
+      : workoutItem?.fixedPrompt
+        ? { title: workoutItem.label, prompt: workoutItem.fixedPrompt.prompt, audience: workoutItem.fixedPrompt.audience, context: "" }
+        : await generateDrill(type, difficulty, extraInstruction, planTarget ? `${planTarget.title}: ${planTarget.goal}` : undefined);
     const drillFocus = focus && (drill.skills as readonly SkillId[]).includes(focus) ? focus : drill.skills[0];
     const brief: SessionBrief = {
       title: generated.title,
@@ -242,7 +273,9 @@ export async function createSession(req: CreateSessionRequest): Promise<Session>
       counterpart: { name: generated.audience, role: generated.audience, personality: "Attentive listener", agenda: "Wants a clear, direct answer.", voice: voiceFor(generated.audience) },
       opener: generated.prompt,
       targetSkills: [...drill.skills],
-      successCriteria: ["Main point in the first sentence", "Clear structure", `Within ~${timing.speakSeconds}s`, ...(extraInstruction ? ["Uses the target phrases naturally"] : [])],
+      successCriteria: planTarget
+        ? [planTarget.goal, `Within ~${timing.speakSeconds}s`]
+        : ["Main point in the first sentence", "Clear structure", `Within ~${timing.speakSeconds}s`, ...(extraInstruction ? ["Uses the target phrases naturally"] : [])],
       focusSkill: drillFocus,
       drill: {
         type,
@@ -255,6 +288,7 @@ export async function createSession(req: CreateSessionRequest): Promise<Session>
         followUps: timing.followUps,
         extraInstruction,
       },
+      plan: req.plan,
     };
     return loadSession(insertSession({ mode: "drill", category: null, drillType: type, difficulty, title: generated.title, brief, workoutItem: req.workoutItem }));
   }
@@ -277,7 +311,7 @@ const DrillGenSchema = z.object({
   context: z.string().describe("0-2 sentences of situation shown before speaking; empty if the prompt is self-explanatory."),
 });
 
-async function generateDrill(type: DrillType, level: Level, extraInstruction?: string) {
+async function generateDrill(type: DrillType, level: Level, extraInstruction?: string, focusTarget?: string) {
   const profile = getProfile();
   const drill = drillById[type];
   const recent = all<{ title: string }>("SELECT title FROM sessions WHERE drill_type = ? ORDER BY created_at DESC LIMIT 12", type).map((r) => r.title);
@@ -296,7 +330,7 @@ async function generateDrill(type: DrillType, level: Level, extraInstruction?: s
       prompt: `Design one "${drill.label}" drill (${drill.blurb}).
 Difficulty ${level}/5 (${DIFFICULTY[level].name}): higher levels mean more complex, abstract or high-stakes prompts and tougher audiences. The learner will get ${DRILL_TIMING[level].prepSeconds}s to prepare and should speak for about ${DRILL_TIMING[level].speakSeconds}s.
 Skills it should exercise: ${drill.skills.map((s) => skillById[s].label).join(", ")}.
-${extraInstruction ? `The learner will be asked to use specific phrases; make the prompt one where these fit naturally. ${extraInstruction}\n` : ""}
+${focusTarget ? `The learner is practising ONE target: ${focusTarget}. Make it a prompt that naturally needs this (e.g. a past story for verb forms, a "should we…?" question for point-first). Keep the topic easy so all their attention can go to the target.\n` : extraInstruction ? `The learner will be asked to use specific phrases; make the prompt one where these fit naturally. ${extraInstruction}\n` : ""}
 LEARNER
 ${learnerContext(profile, getWeaknesses())}
 
@@ -357,13 +391,13 @@ ${learnerContext(profile, weaknesses)}`,
 
 export function addUserTurn(
   sessionId: string,
-  input: { text: string; words?: TimedWord[] | null; vad?: ClientVoiceActivity | null; sttSource: string; prepSeconds?: number | null },
+  input: { text: string; words?: TimedWord[] | null; vad?: ClientVoiceActivity | null; frames?: VoiceFrames | null; sttSource: string; prepSeconds?: number | null },
 ): Turn {
   const row = getRow(sessionId);
   if (row.status !== "active") throw new CoachError("This session is already finished.", 409);
   const clean = input.text.trim();
   if (!clean) throw new CoachError("I didn't catch anything — check your microphone and try again.", 422);
-  const metrics = { ...computeMetrics({ text: clean, words: input.words, vad: input.vad }), prepSeconds: input.prepSeconds ?? null };
+  const metrics = { ...computeMetrics({ text: clean, words: input.words, vad: input.vad, frames: input.frames }), prepSeconds: input.prepSeconds ?? null };
   const idx = addTurn(sessionId, "user", clean, metrics, input.sttSource);
   return getTurns(sessionId).find((t) => t.idx === idx)!;
 }
@@ -448,7 +482,7 @@ function describeMetrics(m: SpeechMetrics | null, source?: string | null): strin
   const parts = [
     `${m.speakingSeconds}s`,
     m.wpm !== null ? `${m.wpm} wpm` : null,
-    `fillers ${m.fillerCount}${m.fillerCount ? ` (${fmt(m.fillers)})` : ""}`,
+    `fillers ${m.fillerCount}${m.fillerCount ? ` (${fmt(m.fillers)})` : ""}${m.fillersPerMin !== null ? `, ${m.fillersPerMin}/min (rated ${{ good: "fine", ok: "noticeable", work: "high" }[rateMetric("fillersPerMin", m.fillersPerMin)!]})` : ""}`,
     `hedges ${m.hedgeCount}${m.hedgeCount ? ` (${fmt(m.hedges)})` : ""}`,
     m.timingSource !== "none" ? `pauses ≥1s: ${m.pauseCount}, ≥2s: ${m.longPauseCount} (max ${m.maxPauseSeconds}s)` : null,
     m.latencySeconds !== null ? `started speaking after ${m.latencySeconds}s` : null,
@@ -456,6 +490,7 @@ function describeMetrics(m: SpeechMetrics | null, source?: string | null): strin
     m.repetitionCount ? `word repeats ${m.repetitionCount}` : null,
     `longest sentence ${m.longestSentenceWords} words`,
     m.lowConfidenceWords.length ? `recogniser unsure of: ${m.lowConfidenceWords.join(", ")} (weak signal of unclear pronunciation)` : null,
+    m.voice ? `voice (measured from audio): ${describeVoice(m.voice)}` : null,
     source !== undefined ? `transcription: ${source ?? "unknown"}` : null,
   ].filter(Boolean);
   return `     delivery: ${parts.join(" · ")}`;
@@ -503,10 +538,18 @@ async function analyze(session: Session): Promise<Analysis> {
     .map((r) => `${skillById[r.skill].label} ${Math.round(r.rating!)}`)
     .join(", ");
 
-  return structured({
+  // A plan session is judged on its target; any other session still reports on the active target.
+  const observed = !session.brief.plan && session.mode !== "retry" ? activeTargetInfo() : null;
+  const focus = session.brief.plan?.target ? focusInstructions(session.brief.plan) : observed ? focusInstructions(observed, false) : "";
+  const rematch = session.brief.rematch?.gamePlan.length ? rematchInstructions(session.brief.rematch) : "";
+  const beginner = effectiveLevel() === "beginner";
+  let schema = focus ? AnalysisSchema.extend({ focus_result: FocusResultSchema }) : AnalysisSchema;
+  if (rematch) schema = schema.extend({ rematch_result: RematchResultSchema });
+  const target = session.brief.plan?.target ?? observed?.target;
+  const out = (await structured({
     system: ANALYST_SYSTEM,
     effort: "high",
-    schema: AnalysisSchema,
+    schema,
     prompt: `LEARNER
 ${learnerContext(profile, weaknesses)}
 ${ratings ? `Current skill ratings (0-100): ${ratings}` : "No ratings yet — this is one of their first sessions."}
@@ -520,9 +563,11 @@ ${transcriptBlock(session)}
 
 SESSION DELIVERY TOTALS
 ${agg ? describeMetrics(agg).trim() : "n/a"}
-
+${focus ? `\n${focus}\n` : ""}${rematch ? `\n${rematch}\n` : ""}${beginner ? "\nThis learner is a beginner: give at most 2 priorities, in the simplest words, and keep every example short.\n" : ""}
 Analyse this session and coach the learner.`,
-  });
+  })) as Analysis;
+  if (out.focus_result && target) out.focus_target = target;
+  return out;
 }
 
 async function evaluateRetry(session: Session): Promise<RetryEvaluation> {
@@ -579,7 +624,18 @@ export async function completeSession(sessionId: string): Promise<Session> {
         sessionId,
       );
     } else {
-      const analysis = await analyze(session);
+      // Conversations also get a game tape (strategy, turn by turn). It runs alongside
+      // the analysis so it adds no waiting; if it fails, the review still works.
+      const [analysis, tape] = await Promise.all([
+        analyze(session),
+        session.mode === "conversation"
+          ? generateGameTape(session).catch((e) => {
+              console.warn("[tape] failed:", (e as Error).message);
+              return null;
+            })
+          : Promise.resolve(null),
+      ]);
+      if (tape) saveGameTape(sessionId, tape);
       analysis.priorities = analysis.priorities.slice(0, 3);
       analysis.language_fixes = analysis.language_fixes.slice(0, 3);
       analysis.overall_score = Math.max(1, Math.min(10, Math.round(analysis.overall_score * 10) / 10));
@@ -593,6 +649,21 @@ export async function completeSession(sessionId: string): Promise<Session> {
       const change = applyAnalysis({ id: session.id, mode: session.mode, category: session.category, drill_type: session.drillType, difficulty: session.difficulty }, analysis);
       if (change) run("UPDATE sessions SET level_change = ? WHERE id = ?", JSON.stringify(change), sessionId);
       void updateCoachNotes(analysis, session).catch((e) => console.warn("[memory] update failed:", e.message));
+      try {
+        saveAnalysisLines(session.id, analysis);
+      } catch (e) {
+        console.warn("[lines] couldn't save:", (e as Error).message);
+      }
+      if (session.brief.plan) {
+        // Benchmark scoring has to finish before the plan can move on, so wait for it.
+        await onPlanSessionComplete(loadSession(sessionId), analysis).catch((e) => console.warn("[plan] update failed:", e.message));
+      } else {
+        try {
+          recordObservedTarget(session, analysis);
+        } catch (e) {
+          console.warn("[plan] couldn't record target result:", (e as Error).message);
+        }
+      }
     }
   } catch (err) {
     run("UPDATE sessions SET status = 'active' WHERE id = ?", sessionId);
@@ -627,6 +698,36 @@ Write the updated notes.`,
 
 // ── Retry loop ────────────────────────────────────────────────────────────
 
+/** Plays a finished conversation (or drill) again, with the game plan from its tape. */
+export async function createRematch(sourceId: string): Promise<Session> {
+  let source = loadSession(sourceId);
+  if (source.mode === "conversation" && !source.gameTape && source.status === "complete") {
+    saveGameTape(source.id, await generateGameTape(source));
+    source = loadSession(sourceId);
+  }
+  const { brief } = rematchBrief(source);
+  return loadSession(
+    insertSession({
+      mode: source.mode,
+      category: source.category,
+      scenarioId: source.scenarioId,
+      drillType: source.drillType,
+      difficulty: source.difficulty,
+      title: source.title,
+      brief,
+      parentId: source.id,
+    }),
+  );
+}
+
+/** Generates the game tape for a finished conversation that doesn't have one yet. */
+export async function ensureGameTape(sessionId: string): Promise<Session> {
+  const s = loadSession(sessionId);
+  if (s.mode !== "conversation" || s.status !== "complete") throw new CoachError("Game tapes are for finished conversations.", 409);
+  if (!s.gameTape) saveGameTape(sessionId, await generateGameTape(s));
+  return loadSession(sessionId);
+}
+
 export function createRetry(sourceId: string, turnIndex?: number): Session {
   const source = loadSession(sourceId);
   if (source.status !== "complete") throw new CoachError("Finish the session before retrying.", 409);
@@ -644,6 +745,7 @@ export function createRetry(sourceId: string, turnIndex?: number): Session {
         attempt: prev.attempt + 1,
         previousResponse: attempt?.text ?? prev.previousResponse,
         previousMetrics: attempt?.metrics ?? prev.previousMetrics,
+        previousAudio: attempt ? (attempt.audio ? { sessionId: source.id, idx: attempt.idx } : null) : prev.previousAudio,
         instruction: ev?.next_instruction || prev.instruction,
       },
     };
@@ -665,6 +767,7 @@ export function createRetry(sourceId: string, turnIndex?: number): Session {
         counterpartLine,
         previousResponse: target.text,
         previousMetrics: target.metrics,
+        previousAudio: target.audio ? { sessionId: source.id, idx: target.idx } : null,
         instruction: priority ? priority.fix : analysis.retry.instruction,
         successLooksLike: priority ? priority.example : analysis.retry.success_looks_like,
         focusTag: priority ? priority.tag : analysis.retry.focus_tag,
@@ -689,6 +792,72 @@ export function abandonSession(sessionId: string) {
   releaseReply(sessionId);
   const row = getRow(sessionId);
   const hasUser = get<{ n: number }>("SELECT COUNT(*) AS n FROM turns WHERE session_id = ? AND role = 'user'", sessionId)?.n ?? 0;
-  if (row.status === "active" && !hasUser) run("DELETE FROM sessions WHERE id = ?", sessionId);
-  else if (row.status === "active") run("UPDATE sessions SET status = 'abandoned' WHERE id = ?", sessionId);
+  if (row.status !== "active") return;
+  if (!hasUser) run("DELETE FROM sessions WHERE id = ?", sessionId);
+  else run("UPDATE sessions SET status = 'abandoned' WHERE id = ?", sessionId);
+  // Abandoned sessions are hidden everywhere, so their recordings would be unreachable.
+  deleteSessionAudio(sessionId);
+}
+
+// ── Listen back ───────────────────────────────────────────────────────────
+
+/** "YYYY-MM-DD HH:MM:SS" in UTC, the format SQLite's datetime('now') stores. */
+const dbTime = (d: Date) => d.toISOString().slice(0, 19).replace("T", " ");
+
+/**
+ * The most recent finished session from before today that has recordings the
+ * learner hasn't listened back to yet. Waiting until the next day is the point:
+ * with fresh ears you hear yourself the way other people do.
+ */
+export function nextListenBack(): ListenBack | null {
+  const startOfToday = new Date(`${localDate()}T00:00:00`);
+  const since = new Date(startOfToday.getTime() - 30 * 86400000);
+  const rows = all<SessionRow>(
+    `SELECT * FROM sessions s
+      WHERE status = 'complete' AND mode != 'retry' AND listened_at IS NULL
+        AND completed_at < ? AND completed_at >= ?
+        AND EXISTS (SELECT 1 FROM turns t WHERE t.session_id = s.id AND t.audio IS NOT NULL)
+      ORDER BY completed_at DESC`,
+    dbTime(startOfToday),
+    dbTime(since),
+  );
+  if (!rows.length) return null;
+  const session = loadSession(rows[0].id);
+  const analysis = session.analysis;
+  const flagged = new Set(analysis?.priorities.map((p) => p.turn_index) ?? []);
+  // Only recordings that really exist on disk (a copied database can point at missing files).
+  const withAudio = session.turns.filter((t) => t.role === "user" && t.audio && turnAudio(session.id, t.idx));
+  if (!withAudio.length) {
+    markListened(session.id);
+    return nextListenBack();
+  }
+  // Flagged moments first, then the rest, up to four clips, in conversation order.
+  const picked = [...withAudio.filter((t) => flagged.has(t.idx)), ...withAudio.filter((t) => !flagged.has(t.idx))]
+    .slice(0, 4)
+    .sort((a, b) => a.idx - b.idx);
+  // Listen for the one thing you're working on now; otherwise for what the coach flagged.
+  const plan = getPlan();
+  const target = plan?.status === "active" ? plan.targets.find((t) => t.status === "active") : undefined;
+  const top = target ? { title: target.title, fix: target.goal } : analysis?.priorities[0];
+  return {
+    sessionId: session.id,
+    title: session.title,
+    mode: session.mode,
+    completedAt: session.completedAt ?? session.createdAt,
+    score: session.overallScore,
+    listenFor: top ? { title: top.title, fix: top.fix } : null,
+    clips: picked.map((t) => ({
+      idx: t.idx,
+      text: t.text,
+      prompt: [...session.turns].reverse().find((c) => c.idx < t.idx && c.role === "counterpart")?.text ?? "",
+      seconds: t.metrics?.speakingSeconds ?? null,
+      flagged: flagged.has(t.idx),
+    })),
+    remaining: rows.length - 1,
+  };
+}
+
+export function markListened(sessionId: string) {
+  getRow(sessionId);
+  run("UPDATE sessions SET listened_at = datetime('now') WHERE id = ?", sessionId);
 }

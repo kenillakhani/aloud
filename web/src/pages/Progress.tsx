@@ -8,7 +8,8 @@ import { EmptyState, ErrorBox, LevelBadge, PageTitle, Section, Spinner, Trend } 
 import { CATEGORIES, DRILL_TYPES, type Level } from "../../../shared/scenarios";
 import { skillById } from "../../../shared/skills";
 
-export default function Progress() {
+/** Trends over time. Shown inside the Plan page ("Your numbers over time"); /progress redirects there. */
+export default function Progress({ embedded }: { embedded?: boolean }) {
   const { data, error, loading, reload } = useLoad(() => api.progress());
   if (loading && !data) return <Spinner label="Loading progress…" />;
   if (error || !data) return <ErrorBox message={error ?? "Failed"} onRetry={reload} />;
@@ -22,21 +23,27 @@ export default function Progress() {
 
   return (
     <div className="fade-up space-y-10">
-      <PageTitle
-        title="Progress"
-        sub={
-          <>
+      {embedded ? (
+        <p className="text-muted">
           {main.length} sessions · {data.retryStats.attempts} retries ({data.retryStats.fixed} fixed on the spot)
-          </>
-        }
-      />
+        </p>
+      ) : (
+        <PageTitle
+          title="Progress"
+          sub={
+            <>
+              {main.length} sessions · {data.retryStats.attempts} retries ({data.retryStats.fixed} fixed on the spot)
+            </>
+          }
+        />
+      )}
 
       <Section eyebrow="Trends" title="Is it getting better?">
         <div className="grid gap-4 md:grid-cols-2">
           <TrendChart title="Overall score" points={pts("score")} domain={[0, 10]} target={{ value: 7, label: "solid professional" }} />
           <TrendChart title="Fillers per minute" points={pts("fillersPerMin")} unit="/min" target={{ value: 2, label: "polished" }} lowerIsBetter />
           <TrendChart title="Time to first word" points={pts("latency")} unit="s" target={{ value: 2, label: "confident start" }} lowerIsBetter />
-          <TrendChart title="Speaking pace" points={pts("wpm")} unit=" wpm" target={{ value: 140, label: "conversational" }} />
+          <TrendChart title="Speaking pace" points={pts("wpm")} unit=" words/min" target={{ value: 140, label: "conversational" }} neutral />
           {pts("prep").length > 0 && (
             <TrendChart title="Prep time before speaking (self-paced drills)" points={pts("prep")} unit="s" target={{ value: 20, label: "timed target" }} lowerIsBetter />
           )}

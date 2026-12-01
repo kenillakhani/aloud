@@ -2,6 +2,9 @@ import { z } from "zod";
 import { SKILL_IDS, WEAKNESS_TAG_IDS, type FrameworkId, type SkillId, type WeaknessTag } from "./skills";
 import type { CategoryId, Counterpart, DrillType, Level } from "./scenarios";
 import type { SpeechMetrics } from "./metrics";
+import type { PersonaId } from "./personas";
+import type { Level as LearnerLevel, Plan, PlanTarget } from "./plan";
+import type { GameTape, RematchInfo, RematchResult } from "./conversation";
 
 // ── Structured output schemas (used by the server for Claude, by the client for types) ──
 
@@ -48,7 +51,24 @@ export const AnalysisSchema = z.object({
   }),
   progress_note: z.string().describe("How this compares with their known patterns; empty string if there is no history."),
 });
-export type Analysis = z.infer<typeof AnalysisSchema>;
+
+/** Added to the analysis when the session practises one plan target: judged on that target alone. */
+export const FocusResultSchema = z.object({
+  passed: z.boolean().describe("Did they apply the target well enough in this session? See the pass rule in the prompt."),
+  count: z.number().describe("How many times the target problem showed up."),
+  mistakes: z
+    .array(z.object({ said: z.string().describe("Verbatim from the transcript."), better: z.string().describe("The same words with only the target fixed.") }))
+    .describe("Up to 4 instances of the target problem, most instructive first. Empty if none."),
+  note: z.string().describe("One sentence, at most 25 words, about the target only."),
+});
+export type FocusResult = z.infer<typeof FocusResultSchema>;
+
+export type Analysis = z.infer<typeof AnalysisSchema> & {
+  focus_result?: FocusResult;
+  /** The plan target focus_result was judged against (practice or just the active one). */
+  focus_target?: NonNullable<PlanSessionInfo["target"]>;
+  rematch_result?: RematchResult;
+};
 
 export const RetryEvaluationSchema = z.object({
   fixed: z.enum(["yes", "partly", "no"]),
@@ -65,6 +85,10 @@ export type RetryEvaluation = z.infer<typeof RetryEvaluationSchema>;
 
 export interface Profile {
   name: string;
+  /** The kind of speaker they're training to become. null until chosen. */
+  persona: PersonaId | null;
+  /** Self-chosen level. null = let the app infer it from ratings. */
+  level: LearnerLevel | null;
   role: string;
   industry: string;
   nativeLanguage: string;
@@ -97,6 +121,8 @@ export interface RetryBrief {
   counterpartLine: string;
   previousResponse: string;
   previousMetrics: SpeechMetrics | null;
+  /** Where the previous attempt's recording lives, if it was kept. */
+  previousAudio?: { sessionId: string; idx: number } | null;
   instruction: string;
   successLooksLike: string;
   focusTag: WeaknessTag;
@@ -114,6 +140,17 @@ export interface SessionBrief {
   focusSkill: SkillId | null;
   drill?: DrillBrief;
   retry?: RetryBrief;
+  /** Set when the session belongs to the learning plan. */
+  plan?: PlanSessionInfo;
+  /** Set when this is a rematch: the same conversation played again with a game plan. */
+  rematch?: RematchInfo;
+}
+
+export interface PlanSessionInfo {
+  planId: string;
+  role: "benchmark" | "retest" | "practice";
+  /** For practice: the one target this session is judged on. */
+  target?: Pick<PlanTarget, "id" | "area" | "title" | "goal" | "checkFor" | "voiceCheck">;
 }
 
 export type SessionMode = "conversation" | "drill" | "retry";
@@ -125,6 +162,8 @@ export interface Turn {
   text: string;
   metrics: SpeechMetrics | null;
   sttSource: string | null;
+  /** A recording of this (user) turn is stored and can be played back. */
+  audio: boolean;
   createdAt: string;
 }
 
@@ -151,6 +190,8 @@ export interface Session {
   retryEvaluation: RetryEvaluation | null;
   metrics: SpeechMetrics | null;
   levelChange: LevelChange | null;
+  /** Conversation-level coaching: the winning path and a turn-by-turn breakdown. */
+  gameTape: GameTape | null;
   createdAt: string;
   completedAt: string | null;
   turns: Turn[];
@@ -160,6 +201,8 @@ export interface SessionSummary {
   id: string;
   mode: SessionMode;
   title: string;
+  /** 2+ when this is a replay of an earlier conversation or drill. */
+  attempt: number;
   category: CategoryId | null;
   drillType: DrillType | null;
   difficulty: Level;
@@ -247,4 +290,31 @@ export interface CreateSessionRequest {
   difficulty?: Level;
   description?: string; // rehearsal: the real situation
   workoutItem?: string;
+  /** Drill: use this prompt instead of generating one. */
+  fixedPrompt?: { title: string; prompt: string; audience: string };
+  /** The session belongs to the learning plan. */
+  plan?: PlanSessionInfo;
+}
+
+export interface PlanView {
+  plan: Plan | null;
+  /** Mastery for each target id. */
+  mastery: Record<string, import("./plan").Mastery>;
+  /** Reps done today on the active target, by kind. */
+  today: Partial<Record<import("./plan").RepKind, number>>;
+  level: LearnerLevel;
+}
+
+/** A past session to listen back to with fresh ears (at least a day later). */
+export interface ListenBack {
+  sessionId: string;
+  title: string;
+  mode: SessionMode;
+  completedAt: string;
+  score: number | null;
+  /** What the coach flagged, so they know what to listen for. */
+  listenFor: { title: string; fix: string } | null;
+  clips: { idx: number; text: string; prompt: string; seconds: number | null; flagged: boolean }[];
+  /** How many more sessions are waiting after this one. */
+  remaining: number;
 }

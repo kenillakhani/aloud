@@ -26,6 +26,7 @@ export default function HistoryPage() {
                   <span className="truncate font-display text-[16px] font-semibold tracking-[-0.4px] text-ink">
                     {s.mode === "retry" && <span className="text-muted">Retry · </span>}
                     {s.title}
+                    {s.attempt > 1 && <span className="text-muted"> · attempt {s.attempt}</span>}
                   </span>
                   <LevelBadge level={s.difficulty} compact />
                   {s.status === "active" && <span className="rounded-[6px] bg-ink px-2 py-0.5 text-[12px] text-white">in progress</span>}

@@ -2,7 +2,9 @@ import type {
   AppConfig,
   CreateSessionRequest,
   Dashboard,
+  ListenBack,
   Phrase,
+  PlanView,
   Profile,
   ProgressData,
   Session,
@@ -10,6 +12,10 @@ import type {
   Turn,
 } from "../../../shared/types";
 import type { ClientVoiceActivity } from "../../../shared/metrics";
+import type { VoiceFrames } from "../../../shared/voice";
+import type { BuildPrompt, LineItem, RepResult } from "../../../shared/plan";
+import type { Workshop, WorkshopMode, WorkshopResult } from "../../../shared/sentences";
+import type { AttemptSummary } from "../../../shared/conversation";
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, {
@@ -38,16 +44,59 @@ export const api = {
   complete: (id: string) => post<Session>(`/sessions/${id}/complete`),
   prewarm: (id: string) => post<{ ok: true }>(`/sessions/${id}/prewarm`).catch(() => undefined),
   retry: (id: string, turnIndex?: number) => post<Session>(`/sessions/${id}/retry`, { turnIndex }),
+  rematch: (id: string) => post<Session>(`/sessions/${id}/rematch`),
+  gameTape: (id: string) => post<Session>(`/sessions/${id}/game-tape`),
+  attempts: (id: string) => req<AttemptSummary[]>(`/sessions/${id}/attempts`),
   phrases: () => req<Phrase[]>("/phrases"),
   savePhrase: (phrase: string, useWhen: string, sessionId?: string) => post<{ ok: true }>("/phrases", { phrase, useWhen, sessionId }),
   deletePhrase: (id: number) => req<{ ok: true }>(`/phrases/${id}`, { method: "DELETE" }),
   reset: () => post<{ ok: true }>("/reset", { confirm: "RESET" }),
 
-  submitTurn: (id: string, data: { audio?: Blob; text: string; vad?: ClientVoiceActivity; typed?: boolean; prepSeconds?: number }) => {
+  audioUrl: (sessionId: string, idx: number) => `/api/sessions/${sessionId}/turns/${idx}/audio`,
+  listenBack: () => req<ListenBack | null>("/listen-back"),
+  markListened: (sessionId: string) => post<{ ok: true }>(`/sessions/${sessionId}/listened`),
+  recordings: () => req<{ clips: number; bytes: number }>("/recordings"),
+
+  workshops: () => req<Pick<Workshop, "id" | "question" | "takeaway" | "createdAt" | "completedAt">[]>("/workshops"),
+  createWorkshop: (sessionId?: string, turnIdx?: number) => post<Workshop>("/workshops", { sessionId, turnIdx }),
+  workshop: (id: string) => req<Workshop>(`/workshops/${id}`),
+  workshopAttempt: (id: string, data: { mode: WorkshopMode; step: number; audio?: Blob; text: string }) => {
     const form = new FormData();
-    if (data.audio && data.audio.size) form.append("audio", new File([data.audio], "turn.webm", { type: data.audio.type || "audio/webm" }));
+    form.append("mode", data.mode);
+    form.append("step", String(data.step));
+    if (data.audio && data.audio.size) form.append("audio", new File([data.audio], "attempt.webm", { type: data.audio.type || "audio/webm" }));
+    form.append("text", data.text);
+    return req<WorkshopResult>(`/workshops/${id}/attempt`, { method: "POST", body: form });
+  },
+
+  plan: () => req<PlanView>("/plan"),
+  buildPlan: () => post<PlanView>("/plan"),
+  selectTarget: (id: string) => post<PlanView>(`/plan/targets/${id}/select`),
+  masterTarget: (id: string) => post<PlanView>(`/plan/targets/${id}/master`),
+  planSession: (kind: "benchmark" | "retest" | "drill" | "conversation", targetId?: string) => post<Session>("/plan/session", { kind, targetId }),
+  targetLines: (id: string, n: number) => req<LineItem[]>(`/plan/targets/${id}/lines?n=${n}`),
+  targetPrompts: (id: string, n: number) => req<BuildPrompt[]>(`/plan/targets/${id}/prompts?n=${n}`),
+  sessionLines: (sessionId: string) => req<LineItem[]>(`/sessions/${sessionId}/lines`),
+  rep: (data: { targetId: string | null; kind: "shadow" | "fix" | "build"; item: LineItem | BuildPrompt; audio?: Blob; text: string; vad?: ClientVoiceActivity; frames?: VoiceFrames }) => {
+    const form = new FormData();
+    form.append("kind", data.kind);
+    form.append("targetId", data.targetId ?? "");
+    form.append("item", JSON.stringify(data.item));
+    if (data.audio && data.audio.size) form.append("audio", new File([data.audio], "rep.webm", { type: data.audio.type || "audio/webm" }));
     form.append("text", data.text);
     if (data.vad) form.append("vad", JSON.stringify(data.vad));
+    if (data.frames) form.append("frames", JSON.stringify(data.frames));
+    return req<RepResult>("/reps", { method: "POST", body: form });
+  },
+  deleteRecordings: () => req<{ ok: true }>("/recordings", { method: "DELETE" }),
+
+  submitTurn: (id: string, data: { audio?: Blob; keep?: boolean; text: string; vad?: ClientVoiceActivity; frames?: VoiceFrames; typed?: boolean; prepSeconds?: number }) => {
+    const form = new FormData();
+    if (data.audio && data.audio.size) form.append("audio", new File([data.audio], "turn.webm", { type: data.audio.type || "audio/webm" }));
+    if (data.keep === false) form.append("keep", "0");
+    form.append("text", data.text);
+    if (data.vad) form.append("vad", JSON.stringify(data.vad));
+    if (data.frames) form.append("frames", JSON.stringify(data.frames));
     if (data.typed) form.append("typed", "1");
     if (data.prepSeconds !== undefined) form.append("prepSeconds", String(data.prepSeconds));
     return req<Turn>(`/sessions/${id}/turns`, { method: "POST", body: form });

@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import type { Turn } from "../../../shared/types";
+import { api } from "../lib/api";
+import { AudioClip } from "./AudioClip";
 
 const FILLER_RE = /\b(u+m+|u+h+|uhm|erm|er|ah+|hmm+|you know|i mean|basically|literally)\b|(?<=,\s?)like(?=,)/gi;
 const HEDGE_RE = /\b(i think|i guess|i feel like|i'm not sure|maybe|probably|kind of|sort of|a little bit|hopefully|i suppose|sorry)\b/gi;
@@ -58,11 +60,14 @@ export function HighlightedText({ text, evidence = [] }: { text: string; evidenc
 export function TranscriptView({
   turns,
   counterpartName,
+  sessionId,
   evidence = [],
   highlight = true,
 }: {
   turns: Turn[];
   counterpartName: string;
+  /** Pass it to show playback for the turns that have a recording. */
+  sessionId?: string;
   evidence?: { quote: string; n: number; turn: number }[];
   highlight?: boolean;
 }) {
@@ -83,6 +88,9 @@ export function TranscriptView({
               )}
             </div>
             {t.role === "user" && highlight ? <HighlightedText text={t.text} evidence={evidence.filter((e) => e.turn === t.idx)} /> : t.text}
+            {sessionId && t.role === "user" && t.audio && (
+              <AudioClip className="mt-3 max-w-[340px]" src={api.audioUrl(sessionId, t.idx)} fallbackSeconds={t.metrics?.speakingSeconds} />
+            )}
           </div>
         </div>
       ))}

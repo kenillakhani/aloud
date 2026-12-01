@@ -33,7 +33,7 @@ export async function transcribe(audio: ArrayBuffer, mimeType: string, locale: s
     results?: { channels?: { alternatives?: { transcript: string; words?: { word: string; punctuated_word?: string; start: number; end: number; confidence: number }[] }[] }[] };
   };
   const alt = data.results?.channels?.[0]?.alternatives?.[0];
-  const words = (alt?.words ?? []).map((w) => ({ word: w.word, start: w.start, end: w.end, confidence: w.confidence }));
+  const words = (alt?.words ?? []).map((w) => ({ word: w.word, start: w.start, end: w.end, confidence: w.confidence, punctuated: w.punctuated_word }));
   // Rebuild from punctuated words so fillers stay in place with punctuation.
   const text = alt?.words?.length ? alt.words.map((w) => w.punctuated_word ?? w.word).join(" ") : (alt?.transcript ?? "");
   return { text, words };

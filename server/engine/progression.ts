@@ -6,6 +6,8 @@
 import { all, get, json, run, tx } from "../db";
 import { SCENARIOS, type CategoryId, type DrillType, type Level } from "../../shared/scenarios";
 import { SKILL_IDS, skillById, tagById, type SkillId, type WeaknessTag } from "../../shared/skills";
+import { personaById, type PersonaId } from "../../shared/personas";
+import type { Level as LearnerLevel } from "../../shared/plan";
 import type { Analysis, LevelChange, SkillRating, WeaknessStat, WorkoutItem } from "../../shared/types";
 import { getFocusSetCount, getProfile, saveProfile, setFocusSetCount } from "./profile";
 
@@ -238,6 +240,7 @@ const FOCUS_DRILL: Record<SkillId, DrillType> = {
   explaining: "explain",
   objections: "objection",
   selling: "pitch",
+  voice: "impromptu",
 };
 
 function hash(s: string): number {
@@ -246,53 +249,36 @@ function hash(s: string): number {
   return h >>> 0;
 }
 
-export function pickScenario(focus: SkillId, priorities: CategoryId[], recentIds: string[], seed: string) {
+export function pickScenario(focus: SkillId, priorities: CategoryId[], recentIds: string[], seed: string, personaScenarios: string[] = []) {
   let pool = SCENARIOS.filter((s) => s.targetSkills.includes(focus) && !recentIds.includes(s.id));
   if (!pool.length) pool = SCENARIOS.filter((s) => !recentIds.includes(s.id));
   if (!pool.length) pool = SCENARIOS;
+  // The persona's own conversations first, then the situations they said matter.
+  const persona = pool.filter((s) => personaScenarios.includes(s.id));
   const preferred = pool.filter((s) => priorities.includes(s.category));
-  if (preferred.length) pool = preferred;
+  if (persona.length) pool = persona;
+  else if (preferred.length) pool = preferred;
   // Scenarios where the focus skill is listed earlier are more on-target.
   pool = [...pool].sort((a, b) => a.targetSkills.indexOf(focus) - b.targetSkills.indexOf(focus));
   const top = pool.slice(0, Math.max(3, Math.ceil(pool.length / 2)));
   return top[hash(seed) % top.length];
 }
 
-export const CALIBRATION: WorkoutItem[] = [
-  {
-    id: "cal-1",
+/** Three short reps to find a baseline, phrased for the persona they picked. */
+export function calibrationFor(personaId: PersonaId | null): WorkoutItem[] {
+  const persona = personaById[personaId ?? "other"] ?? personaById.other;
+  return persona.calibration.map((rep, i) => ({
+    id: `cal-${i + 1}`,
     kind: "drill",
-    drillType: "answer",
+    drillType: rep.drillType,
     difficulty: 2,
-    label: "Introduce yourself",
-    reason: "Baseline: how you sound talking about something familiar.",
+    label: rep.label,
+    reason: rep.reason,
     minutes: 3,
     done: false,
-    fixedPrompt: { prompt: "Tell me about yourself — what you do, and what you're working on right now.", audience: "A new senior colleague" },
-  },
-  {
-    id: "cal-2",
-    kind: "drill",
-    drillType: "explain",
-    difficulty: 2,
-    label: "Explain something technical",
-    reason: "Baseline: clarity and structure when explaining.",
-    minutes: 3,
-    done: false,
-    fixedPrompt: { prompt: "Pick a technical concept from your work that you know well, and explain it to me.", audience: "A smart friend who doesn't work in tech" },
-  },
-  {
-    id: "cal-3",
-    kind: "drill",
-    drillType: "opinion",
-    difficulty: 2,
-    label: "Make a case",
-    reason: "Baseline: persuasion and confidence under a light follow-up.",
-    minutes: 3,
-    done: false,
-    fixedPrompt: { prompt: "What's one change your team should make? Convince me.", audience: "Your manager" },
-  },
-];
+    fixedPrompt: { prompt: rep.prompt, audience: rep.audience },
+  }));
+}
 
 export function getWorkout(date = localDate(), create = true): { date: string; calibration: boolean; items: WorkoutItem[] } {
   const completed = get<{ n: number }>("SELECT COUNT(*) AS n FROM sessions WHERE status = 'complete' AND mode != 'retry'")?.n ?? 0;
@@ -301,7 +287,7 @@ export function getWorkout(date = localDate(), create = true): { date: string; c
   if (!items && !create) return { date, calibration: false, items: [] };
   if (!items) {
     calibration = completed === 0;
-    items = calibration ? CALIBRATION : buildDailyWorkout(date);
+    items = calibration ? calibrationFor(getProfile().persona) : buildDailyWorkout(date);
     run("INSERT OR REPLACE INTO workouts (date, plan) VALUES (?, ?)", date, JSON.stringify(items));
   }
   const done = all<{ id: string; workout_item: string }>(
@@ -317,7 +303,7 @@ export function buildDailyWorkout(date: string): WorkoutItem[] {
   const focus = profile.focusSkill ?? "structure";
   const focusDrill = FOCUS_DRILL[focus] === "phrases" && !(get<{ n: number }>("SELECT COUNT(*) AS n FROM phrases")?.n ?? 0) ? "explain" : FOCUS_DRILL[focus];
   const recent = all<{ scenario_id: string }>("SELECT scenario_id FROM sessions WHERE scenario_id IS NOT NULL ORDER BY created_at DESC LIMIT 8").map((r) => r.scenario_id);
-  const scenario = pickScenario(focus, profile.priorities, recent, date);
+  const scenario = pickScenario(focus, profile.priorities, recent, date, profile.persona ? personaById[profile.persona].scenarioIds : []);
   const topTag = getWeaknesses().find((w) => w.skill === focus);
   const warmLevel = Math.max(1, getLevel("drill:impromptu") - 1) as Level;
   const focusLabel = skillById[focus].label.toLowerCase();
@@ -353,6 +339,18 @@ export function buildDailyWorkout(date: string): WorkoutItem[] {
       done: false,
     },
   ];
+}
+
+// ── Learner level ─────────────────────────────────────────────────────────
+
+/** The level they chose, or one inferred from the language and thinking ratings. */
+export function effectiveLevel(): LearnerLevel {
+  const chosen = getProfile().level;
+  if (chosen) return chosen;
+  const core = getRatings().filter((r) => ["grammar", "vocabulary", "sentences", "structure", "clarity"].includes(r.skill) && r.rating !== null);
+  if (!core.length) return "beginner";
+  const avg = core.reduce((a, r) => a + r.rating!, 0) / core.length;
+  return avg < 52 ? "beginner" : avg < 70 ? "intermediate" : "advanced";
 }
 
 // ── Habit stats ───────────────────────────────────────────────────────────

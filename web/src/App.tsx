@@ -8,11 +8,14 @@ import Today from "./pages/Today";
 import Practice from "./pages/Practice";
 import SessionPage from "./pages/Session";
 import Review from "./pages/Review";
-import Progress from "./pages/Progress";
 import Phrases from "./pages/Phrases";
 import HistoryPage from "./pages/History";
 import SettingsPage from "./pages/Settings";
 import Onboarding from "./pages/Onboarding";
+import PlanPage from "./pages/Plan";
+import Train from "./pages/Train";
+import WorkshopPage from "./pages/Workshop";
+import TapeReplay from "./pages/TapeReplay";
 
 export default function App() {
   const [boot, setBoot] = useState<{ config: AppConfig; onboarded: boolean } | null>(null);
@@ -30,10 +33,13 @@ export default function App() {
   if (!boot.onboarded && location.pathname !== "/onboarding") return <Navigate to="/onboarding" replace />;
 
   // The live session is full-screen: no navigation to distract from speaking.
-  if (location.pathname.startsWith("/session/")) {
+  if (location.pathname.startsWith("/session/") || location.pathname === "/train" || location.pathname === "/workshop" || location.pathname.startsWith("/tape/")) {
     return (
       <Routes>
         <Route path="/session/:id" element={<SessionPage config={boot.config} />} />
+        <Route path="/train" element={<Train config={boot.config} />} />
+        <Route path="/workshop" element={<WorkshopPage config={boot.config} />} />
+        <Route path="/tape/:id" element={<TapeReplay config={boot.config} />} />
       </Routes>
     );
   }
@@ -49,9 +55,10 @@ export default function App() {
       )}
       <Routes>
         <Route path="/" element={<Today />} />
+        <Route path="/plan" element={<PlanPage />} />
         <Route path="/practice" element={<Practice />} />
         <Route path="/review/:id" element={<Review />} />
-        <Route path="/progress" element={<Progress />} />
+        <Route path="/progress" element={<Navigate to="/plan#numbers" replace />} />
         <Route path="/phrases" element={<Phrases />} />
         <Route path="/history" element={<HistoryPage />} />
         <Route path="/settings" element={<SettingsPage config={boot.config} />} />

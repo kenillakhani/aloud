@@ -1,13 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { NavLink } from "react-router";
-import { BookOpen, Dumbbell, History, LineChart, Settings, Sun } from "lucide-react";
+import { Dumbbell, History, Settings, Sun, Target } from "lucide-react";
 import { AloudMark } from "./AloudMark";
 
 const NAV = [
   { to: "/", label: "Today", icon: Sun, end: true },
+  { to: "/plan", label: "Plan", icon: Target },
   { to: "/practice", label: "Practice", icon: Dumbbell },
-  { to: "/progress", label: "Progress", icon: LineChart },
-  { to: "/phrases", label: "Phrasebook", icon: BookOpen },
   { to: "/history", label: "History", icon: History },
 ];
 
@@ -76,7 +75,7 @@ export function Layout({ children }: { children: ReactNode }) {
             key={n.to}
             to={n.to}
             end={n.end}
-            className={({ isActive }) => `flex flex-col items-center gap-0.5 rounded-[30px] px-3 py-1 text-[10px] ${isActive ? "text-white" : "text-white/60"}`}
+            className={({ isActive }) => `flex flex-col items-center gap-0.5 rounded-[30px] px-2 py-1 text-[10px] ${isActive ? "text-white" : "text-white/60"}`}
           >
             <n.icon className="size-5" />
             {n.label}

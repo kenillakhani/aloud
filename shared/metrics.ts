@@ -2,11 +2,15 @@
 // counting fillers or measuring pauses is something code does reliably, and the
 // numbers are handed to the analyst so its feedback is grounded in facts.
 
+import { aggregateVoice, computeVoice, type VoiceFrames, type VoiceMetrics } from "./voice";
+
 export interface TimedWord {
   word: string;
   start: number; // seconds from the start of the recording
   end: number;
   confidence?: number;
+  /** The word with its punctuation, when the recogniser provides it. Used to place pauses. */
+  punctuated?: string;
 }
 
 export interface ClientVoiceActivity {
@@ -41,6 +45,8 @@ export interface SpeechMetrics {
   timingSource: "words" | "vad" | "none";
   /** Self-paced drills only: seconds spent preparing before pressing start. */
   prepSeconds?: number | null;
+  /** Vocal delivery measured from the audio: volume, melody, pause placement, clarity. */
+  voice?: VoiceMetrics | null;
 }
 
 const HESITATION_SOUNDS = new Set(["um", "umm", "uh", "uhh", "uhm", "erm", "er", "ah", "ahh", "hmm", "mm", "mhm"]);
@@ -156,8 +162,8 @@ export function sentenceStats(text: string): { count: number; avg: number; longe
 const sum = (r: Record<string, number>) => Object.values(r).reduce((a, b) => a + b, 0);
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
-export function computeMetrics(input: { text: string; words?: TimedWord[] | null; vad?: ClientVoiceActivity | null }): SpeechMetrics {
-  const { text, words, vad } = input;
+export function computeMetrics(input: { text: string; words?: TimedWord[] | null; vad?: ClientVoiceActivity | null; frames?: VoiceFrames | null }): SpeechMetrics {
+  const { text, words, vad, frames } = input;
   const fillers = countFillers(text);
   const hedges = countHedges(text);
   const wordCount = tokenize(text).filter((t) => !HESITATION_SOUNDS.has(t)).length;
@@ -215,6 +221,7 @@ export function computeMetrics(input: { text: string; words?: TimedWord[] | null
     longestSentenceWords: stats.longest,
     lowConfidenceWords,
     timingSource,
+    voice: computeVoice({ frames, words }),
   };
 }
 
@@ -251,6 +258,7 @@ export function aggregateMetrics(list: SpeechMetrics[]): SpeechMetrics | null {
     longestSentenceWords: Math.max(...list.map((m) => m.longestSentenceWords)),
     lowConfidenceWords: [...new Set(list.flatMap((m) => m.lowConfidenceWords))].slice(0, 10),
     prepSeconds: list.find((m) => m.prepSeconds != null)?.prepSeconds ?? null,
+    voice: aggregateVoice(list.filter((m) => m.voice).map((m) => ({ voice: m.voice!, seconds: m.speakingSeconds }))),
     timingSource: list.some((m) => m.timingSource === "words") ? "words" : list.some((m) => m.timingSource === "vad") ? "vad" : "none",
   };
 }

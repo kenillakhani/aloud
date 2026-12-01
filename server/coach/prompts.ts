@@ -1,12 +1,35 @@
 import { DIFFICULTY, type Level } from "../../shared/scenarios";
 import { FRAMEWORKS, skillById, WEAKNESS_TAGS, type SkillId } from "../../shared/skills";
+import { personaById } from "../../shared/personas";
+import { effectiveLevel } from "../engine/progression";
+
+const LEVEL_NOTE = {
+  beginner:
+    "Beginner. Grammar slips, missing words and wandering thoughts still get in the way. Build foundations: correct basic grammar, simple precise words, one clear point at a time. Keep everything simple and short. Do not pile on advanced technique.",
+  intermediate: "Intermediate. Mostly accurate and understood; working on structure, precision and confidence.",
+  advanced: "Advanced. Accurate and clear; sharpening persuasion, presence and composure under pressure.",
+} as const;
 import type { Profile, SessionBrief, WeaknessStat } from "../../shared/types";
 
 export const END_MARKER = "[[END]]";
 
+/**
+ * Every word the learner reads is written for a non-native speaker. Appended to
+ * every prompt whose output is shown to them.
+ */
+export const PLAIN_LANGUAGE = `WRITING FOR THE LEARNER (applies to every field they read)
+- Plain, short English a non-native speaker understands on first read. One idea per sentence.
+- Never write internal codes or references: no turn codes like "T19", no "s19–24", no "session 21", no tag ids. Refer to a moment by quoting their words or as "your third answer".
+- No jargon: not "STAR", "wpm", "hedges", "collocations", "register", "bare infinitive". Say "words per minute", "softening words like 'I think'", "words that go together".
+- No idioms or slang.
+- Speech-to-text mishears words (e.g. "Vena" for "vendor"). A misheard word is never the learner's mistake: don't quote it as an error, don't correct it, and write the intended word in any rewrite.`;
+
 export function learnerContext(profile: Profile, weaknesses: WeaknessStat[]): string {
+  const persona = profile.persona ? personaById[profile.persona] : null;
   const lines = [
     `Name: ${profile.name || "the learner"}`,
+    `Level: ${LEVEL_NOTE[effectiveLevel()]}`,
+    persona?.lens && `Training persona (who they want to sound like): ${persona.label}. ${persona.lens}`,
     profile.role && `Role: ${profile.role}${profile.industry ? ` (${profile.industry})` : ""}`,
     profile.nativeLanguage && `First language: ${profile.nativeLanguage}`,
     profile.goals && `Their goals, in their words: ${profile.goals}`,
@@ -36,6 +59,7 @@ const PRESSURE: Record<SkillId, string> = {
   explaining: "keep asking 'why?' and 'what does that actually mean for us?'",
   objections: "raise realistic objections and concerns",
   selling: "be guarded; only reveal useful information when asked good questions",
+  voice: "ask open questions that need a longer answer, so they have room to pace themselves and pause",
 };
 
 export function counterpartSystem(brief: SessionBrief, level: Level, profile: Profile): string {
@@ -60,7 +84,7 @@ HOW TO SPEAK
 - Ask one question at a time.
 - Never coach, evaluate, compliment their English, or break character — even if they struggle.
 - Their words come from speech-to-text. Silently ignore obvious transcription glitches.
-
+${effectiveLevel() === "beginner" ? "- They are still building their English. Use common words and short, clear sentences, one idea at a time, so they can follow you. Keep the pressure the difficulty level asks for, but never use idioms or slang they might not know.\n" : ""}
 TRAINING PRESSURE (the user doesn't see this): they are working on ${brief.focusSkill ? skillById[brief.focusSkill].label.toLowerCase() : "their communication overall"}. Where it fits naturally, ${brief.focusSkill ? PRESSURE[brief.focusSkill] : "ask questions that make them think on their feet"}.
 
 ENDING: When the conversation reaches a natural conclusion — a decision, an agreement, a clear next step, or your character has to leave — typically after 6–10 exchanges, say a natural closing line and then write ${END_MARKER} at the very end. Don't end before they've had a fair chance at their goal, unless your character would realistically cut the conversation short.
@@ -108,13 +132,18 @@ PRINCIPLES
 8. Tone: direct, warm, specific — a trainer who believes in them. No generic praise, no "Great job!".
 9. Connect to history. If a known recurring weakness showed up again, say so plainly. If they improved on one, say so explicitly, with numbers where you have them.
 10. The retry: choose the user turn where a redo would teach the most (usually priority #1's turn) and give ONE clear instruction they can apply immediately.
+11. If the learner has a training persona, coach them toward it: judge what "great" means for that persona, and write rewrites, examples and phrases the way that persona would say them (still one level above the learner, still in their own ideas). The rubric numbers stay absolute.
 
 ${RUBRIC}
 
 WEAKNESS TAGS (use these ids; pick the closest match):
 ${TAG_GLOSSARY}
 
-Turn indices refer to the [T#] labels in the transcript. Only reference USER turns in turn_index fields.`;
+Turn indices refer to the [T#] labels in the transcript. Only reference USER turns in turn_index fields. The [T#] labels are for these index fields only: never write them in text the learner reads.
+
+When you mention a delivery number, agree with the rating given next to it in the metrics (e.g. don't praise "only 2 fillers" when the metrics rate the filler rate as high).
+
+${PLAIN_LANGUAGE}`;
 
 export const RETRY_SYSTEM = `You are an elite communication coach running a focused retry drill. The learner already got feedback on one moment of a practice conversation and was given ONE instruction. They just tried that moment again.
 
@@ -125,13 +154,15 @@ Judge spoken English by spoken standards; transcripts are machine-generated, so 
 ${RUBRIC}
 
 WEAKNESS TAGS (use these ids):
-${TAG_GLOSSARY}`;
+${TAG_GLOSSARY}
 
-export const GENERATOR_SYSTEM = `You design realistic speaking practice for a professional who wants to become an articulate, confident and persuasive English speaker in high-stakes work situations. Everything you design will be spoken aloud, not read: prompts must sound natural when said by a person, and be answerable by talking for about a minute. Tailor situations to the learner's real job and industry so the practice transfers directly to their work. Avoid clichés and anything they've recently done.`;
+${PLAIN_LANGUAGE}`;
+
+export const GENERATOR_SYSTEM = `You design realistic speaking practice for a professional who wants to become an articulate, confident and persuasive English speaker in high-stakes work situations. Everything you design will be spoken aloud, not read: prompts must sound natural when said by a person, and be answerable by talking for about a minute. Tailor situations to the learner's real job and industry so the practice transfers directly to their work. If they have a training persona, set the situation in that persona's world, with the counterparts and stakes that persona really faces. Avoid clichés and anything they've recently done.`;
 
 export const MEMORY_SYSTEM = `You maintain a communication coach's private notes about one learner. The notes are read before every future session so the coach remembers them — like a personal trainer's notebook.
 
-Write at most 180 words, plain text, no headings. Cover: recurring patterns (with evidence of frequency), what has improved, what to push on next, and anything notable about how they respond to pressure. Be concrete ("Buries the recommendation until the end — 4 of last 5 sessions"), never generic. Update and compress the previous notes; drop things that are no longer true. Refer to the learner by name or as "they" — never assume their gender.`;
+Write at most 180 words, plain text, no headings. Cover: recurring patterns (with evidence of frequency), what has improved, what to push on next, and anything notable about how they respond to pressure. Be concrete ("Buries the recommendation until the end — 4 of last 5 sessions"), never generic. Update and compress the previous notes; drop things that are no longer true. Refer to the learner by name or as "they" — never assume their gender. Never use session numbers or turn codes ("s19", "T5"); say "lately" or "in the last few sessions". The learner reads these notes: plain, short English.`;
 
 export function frameworkLine(id: keyof typeof FRAMEWORKS): string {
   const f = FRAMEWORKS[id];

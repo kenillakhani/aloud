@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Check, Download } from "lucide-react";
+import { Check, Download, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
 import { usePrefs } from "../lib/prefs";
 import { ProfileForm } from "../components/ProfileForm";
@@ -12,9 +12,22 @@ export default function SettingsPage({ config }: { config: AppConfig }) {
   const [error, setError] = useState<string | null>(null);
   const [prefs, setPrefs] = usePrefs();
 
+  const [recordings, setRecordings] = useState<{ clips: number; bytes: number } | null>(null);
+
   useEffect(() => {
     api.profile().then(setProfile).catch((e) => setError(e.message));
+    api.recordings().then(setRecordings).catch(() => undefined);
   }, []);
+
+  const deleteRecordings = async () => {
+    if (!confirm("Delete every saved recording of your answers? Transcripts and feedback stay.")) return;
+    try {
+      await api.deleteRecordings();
+      setRecordings({ clips: 0, bytes: 0 });
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
 
   const save = async () => {
     if (!profile) return;
@@ -40,7 +53,7 @@ export default function SettingsPage({ config }: { config: AppConfig }) {
 
       <Section eyebrow="Profile" title="About you">
         <div className="sheet p-6 md:p-8">
-          {profile ? <ProfileForm value={profile} onChange={setProfile} /> : <Spinner />}
+          {profile ? <ProfileForm value={profile} onChange={setProfile} detailsOpen /> : <Spinner />}
           <button className="btn mt-8" onClick={save} disabled={!profile}>
             {saved ? <Check className="size-4" /> : null} {saved ? "Saved" : "Save profile"}
           </button>
@@ -54,6 +67,12 @@ export default function SettingsPage({ config }: { config: AppConfig }) {
             hint="On: the prep countdown starts the mic automatically. Off: prepare as long as you need and press Space to start. Your prep time is still recorded so you can watch it shrink."
             value={prefs.timedPrep}
             onChange={(v) => setPrefs({ timedPrep: v })}
+          />
+          <Toggle
+            label="Keep recordings of my answers"
+            hint="Saved on this computer only (data/audio). Play them back in every review, and listen to yesterday's answers on the Today page with fresh ears."
+            value={prefs.keepRecordings}
+            onChange={(v) => setPrefs({ keepRecordings: v })}
           />
           <Toggle label="Open the mic automatically" hint="Start recording the moment the other person stops talking, so response latency is measured honestly." value={prefs.autoListen} onChange={(v) => setPrefs({ autoListen: v })} />
           <Toggle label="Show the other person's words" hint="Turn off for listen-only mode — harder and closer to a real call." value={prefs.showCounterpartText} onChange={(v) => setPrefs({ showCounterpartText: v })} />
@@ -85,6 +104,10 @@ export default function SettingsPage({ config }: { config: AppConfig }) {
           <a className="btn btn-ghost" href="/api/export">
             <Download className="size-4" /> Export everything (JSON)
           </a>
+          <button className="btn btn-ghost" onClick={deleteRecordings} disabled={!recordings?.clips}>
+            <Trash2 className="size-4" /> Delete recordings
+            {recordings ? ` (${recordings.clips} · ${(recordings.bytes / 1048576).toFixed(1)} MB)` : ""}
+          </button>
           <button className="btn btn-ghost !border-bad !text-bad hover:!bg-bad hover:!text-white" onClick={reset}>
             Reset all data
           </button>

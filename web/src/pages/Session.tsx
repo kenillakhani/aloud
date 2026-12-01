@@ -5,6 +5,7 @@ import { api } from "../lib/api";
 import { BrowserTranscriber, browserSttSupported, Mic } from "../lib/audio";
 import { SentenceBuffer, Speaker } from "../lib/voice";
 import { getPrefs, usePrefs } from "../lib/prefs";
+import { useLoad } from "../lib/hooks";
 import { fmtSeconds } from "../lib/format";
 import { ErrorBox, LevelBadge, Spinner, Switch } from "../components/ui";
 import { FRAMEWORKS, tagById } from "../../../shared/skills";
@@ -136,7 +137,7 @@ export default function SessionPage({ config }: { config: AppConfig }) {
     setError(null);
     if (timer.current) clearInterval(timer.current);
     try {
-      const [{ blob, vad }, browserText] = await Promise.all([mic.current.stop(), stt.current?.stop() ?? Promise.resolve("")]);
+      const [{ blob, vad, frames }, browserText] = await Promise.all([mic.current.stop(), stt.current?.stop() ?? Promise.resolve("")]);
       if (vad.speechStartMs === null && !browserText.trim()) {
         setError("I didn't hear anything. Check your microphone, then press Space and speak.");
         setPhase("ready");
@@ -147,7 +148,16 @@ export default function SessionPage({ config }: { config: AppConfig }) {
         setPhase("ready");
         return;
       }
-      const turn = await api.submitTurn(id, { audio: config.stt === "deepgram" ? blob : undefined, text: browserText, vad, prepSeconds: prepSecondsRef.current });
+      // Deepgram needs the audio to transcribe; otherwise send it only to keep the recording.
+      const keep = getPrefs().keepRecordings;
+      const turn = await api.submitTurn(id, {
+        audio: config.stt === "deepgram" || keep ? blob : undefined,
+        keep,
+        text: browserText,
+        vad,
+        frames,
+        prepSeconds: prepSecondsRef.current,
+      });
       prepSecondsRef.current = undefined;
       appendTurn(turn);
       await afterUserTurn();
@@ -398,6 +408,15 @@ export default function SessionPage({ config }: { config: AppConfig }) {
             <div className="mx-auto max-w-[760px] space-y-4">
               {phase === "brief" && <BriefCard session={session} onStart={begin} config={config} />}
 
+              {phase !== "brief" && b.rematch && b.rematch.gamePlan.length > 0 && (
+                <details className="sheet px-5 py-4 lg:hidden">
+                  <summary className="cursor-pointer font-semibold text-ink">Your game plan ({b.rematch.gamePlan.length} beats)</summary>
+                  <div className="mt-3">
+                    <GamePlanList rematch={b.rematch} bare />
+                  </div>
+                </details>
+              )}
+
               {phase !== "brief" && retry && (
                 <div className="band rounded-[20px] p-6">
                   <div className="flex items-center gap-2 text-[12px] font-semibold uppercase text-white/60">
@@ -463,7 +482,7 @@ export default function SessionPage({ config }: { config: AppConfig }) {
                   ))}
                   {live && (
                     <Bubble
-                      turn={{ idx: -1, role: "counterpart", text: live, metrics: null, sttSource: null, createdAt: "" }}
+                      turn={{ idx: -1, role: "counterpart", text: live, metrics: null, sttSource: null, audio: false, createdAt: "" }}
                       name={b.counterpart.name}
                       hidden={!prefs.showCounterpartText}
                       streaming
@@ -535,7 +554,9 @@ export default function SessionPage({ config }: { config: AppConfig }) {
                         )}
                       </div>
                     </div>
-                    <div className="min-h-5 text-center text-muted">{statusText(phase, b.counterpart.name, overTime ?? false)}</div>
+                    <div className="min-h-5 text-center text-muted" aria-live="polite">
+                      {statusText(phase, b.counterpart.name, overTime ?? false)}
+                    </div>
                     {phase === "ready" && (
                       <button className="dot-link" onClick={() => setTyping(true)}>
                         <span>Type instead</span>
@@ -627,10 +648,47 @@ function FrameworkSteps({ id }: { id: keyof typeof FRAMEWORKS }) {
   );
 }
 
+/** The rematch game plan: the beats to hit, in order. */
+function GamePlanList({ rematch, bare }: { rematch: NonNullable<Session["brief"]["rematch"]>; bare?: boolean }) {
+  return (
+    <div>
+      {!bare && <div className="eyebrow">Your game plan</div>}
+      <ol className={`${bare ? "" : "mt-2"} space-y-2.5`}>
+        {rematch.gamePlan.map((g, i) => (
+          <li key={i} className="flex gap-3">
+            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-ink font-display text-[12px] font-semibold text-white">{i + 1}</span>
+            <div className="min-w-0">
+              <div className="font-medium text-ink">{g.beat}</div>
+              <div className="text-[12px] text-muted">“{g.line}”</div>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+/** Your one plan target, kept in view while you talk: every session counts toward it. */
+function TargetReminder({ session }: { session: Session }) {
+  const { data } = useLoad(() => api.plan());
+  if (session.mode === "retry" || session.brief.plan?.role === "benchmark" || session.brief.plan?.role === "retest") return null;
+  const target = session.brief.plan?.target ?? (data?.plan?.status === "active" ? data.plan.targets.find((t) => t.status === "active") : undefined);
+  if (!target) return null;
+  return (
+    <div className="rounded-[15px] bg-bg px-4 py-3">
+      <div className="flex items-center gap-2 text-[12px] font-semibold text-ink">
+        <span className="size-1.5 rounded-full bg-signal" aria-hidden /> While you talk
+      </div>
+      <p className="mt-1 text-ink">{target.goal}</p>
+    </div>
+  );
+}
+
 function BriefDetails({ session }: { session: Session }) {
   const b = session.brief;
   return (
     <div className="space-y-6">
+      <TargetReminder session={session} />
       {!b.drill && (
         <>
           <div>
@@ -657,6 +715,7 @@ function BriefDetails({ session }: { session: Session }) {
           <p className="mt-1 text-muted">Audience: {b.drill.audience}</p>
         </div>
       )}
+      {b.rematch && b.rematch.gamePlan.length > 0 && <GamePlanList rematch={b.rematch} />}
       <div>
         <div className="eyebrow">Your goal</div>
         <p className="mt-1.5 text-ink-2">{b.objective}</p>
@@ -678,7 +737,10 @@ function BriefCard({ session, onStart, config }: { session: Session; onStart: ()
   return (
     <div className="sheet fade-up p-6 md:p-10">
       <div className="flex items-center gap-2">
-        <span className="eyebrow">{session.mode === "drill" ? "Drill" : session.mode === "retry" ? `Retry #${b.retry?.attempt}` : "Conversation"}</span>
+        <span className="eyebrow">
+          {session.mode === "drill" ? "Drill" : session.mode === "retry" ? `Retry #${b.retry?.attempt}` : "Conversation"}
+          {b.rematch && ` · rematch #${b.rematch.attempt}${b.rematch.previousScore !== null ? ` · last time ${b.rematch.previousScore.toFixed(1)}` : ""}`}
+        </span>
         <LevelBadge level={session.difficulty} />
       </div>
       <h1 className="t-h4 mt-3 text-ink">{session.title}</h1>
@@ -702,6 +764,9 @@ function BriefCard({ session, onStart, config }: { session: Session; onStart: ()
               , then speak for about {b.drill.speakSeconds}s.
               {b.drill.followUps ? ` Expect ${b.drill.followUps} follow-up question${b.drill.followUps > 1 ? "s" : ""}.` : ""}
             </p>
+            <div className="pt-3">
+              <TargetReminder session={session} />
+            </div>
           </div>
         ) : (
           <BriefDetails session={session} />

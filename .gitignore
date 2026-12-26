@@ -6,3 +6,4 @@ data/audio/
 
 # brand previews
 scripts/brand/out/
+.DS_Store

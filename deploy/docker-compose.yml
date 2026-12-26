@@ -1,0 +1,19 @@
+# Lives at /opt/aloud/docker-compose.yml on the server; source in /opt/aloud/app.
+services:
+  aloud:
+    build: ./app
+    image: aloud:latest
+    container_name: aloud
+    restart: unless-stopped
+    init: true
+    user: "1001:1001" # ubuntu on the host, owner of ./state
+    env_file: .env # DEEPGRAM_API_KEY
+    environment:
+      TZ: Asia/Kolkata # streaks and daily workouts use local dates
+    ports:
+      - "127.0.0.1:8787:8787" # only nginx can reach it
+    volumes:
+      - ./state:/state # data/ (database, recordings), claude/ (login)
+    mem_limit: 2g
+    logging:
+      options: { max-size: "10m", max-file: "3" }

@@ -140,7 +140,8 @@ function addColumn(table: string, column: string, definition: string) {
 addColumn("turns", "audio", "TEXT"); // path of the recording under data/audio, relative
 addColumn("sessions", "listened_at", "TEXT"); // when they listened back to their recordings
 addColumn("lines", "target_id", "TEXT");
-addColumn("sessions", "game_tape", "TEXT"); // conversation-level coaching (JSON) // the plan target a practice line belongs to, if any
+addColumn("sessions", "game_tape", "TEXT"); // conversation-level coaching (JSON)
+addColumn("turns", "coaching", "TEXT"); // live coaching given right after this answer (JSON) // the plan target a practice line belongs to, if any
 
 type Row = Record<string, unknown>;
 

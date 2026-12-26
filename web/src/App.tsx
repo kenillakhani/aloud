@@ -16,6 +16,7 @@ import PlanPage from "./pages/Plan";
 import Train from "./pages/Train";
 import WorkshopPage from "./pages/Workshop";
 import TapeReplay from "./pages/TapeReplay";
+import VoiceGym from "./pages/VoiceGym";
 
 export default function App() {
   const [boot, setBoot] = useState<{ config: AppConfig; onboarded: boolean } | null>(null);
@@ -33,13 +34,14 @@ export default function App() {
   if (!boot.onboarded && location.pathname !== "/onboarding") return <Navigate to="/onboarding" replace />;
 
   // The live session is full-screen: no navigation to distract from speaking.
-  if (location.pathname.startsWith("/session/") || location.pathname === "/train" || location.pathname === "/workshop" || location.pathname.startsWith("/tape/")) {
+  if (location.pathname.startsWith("/session/") || location.pathname === "/train" || location.pathname === "/workshop" || location.pathname.startsWith("/tape/") || location.pathname === "/voice") {
     return (
       <Routes>
         <Route path="/session/:id" element={<SessionPage config={boot.config} />} />
         <Route path="/train" element={<Train config={boot.config} />} />
         <Route path="/workshop" element={<WorkshopPage config={boot.config} />} />
         <Route path="/tape/:id" element={<TapeReplay config={boot.config} />} />
+        <Route path="/voice" element={<VoiceGym config={boot.config} />} />
       </Routes>
     );
   }

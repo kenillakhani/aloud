@@ -15,7 +15,7 @@ import type { ClientVoiceActivity } from "../../../shared/metrics";
 import type { VoiceFrames } from "../../../shared/voice";
 import type { BuildPrompt, LineItem, RepResult } from "../../../shared/plan";
 import type { Workshop, WorkshopMode, WorkshopResult } from "../../../shared/sentences";
-import type { AttemptSummary } from "../../../shared/conversation";
+import type { AttemptSummary, LiveCoaching } from "../../../shared/conversation";
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, {
@@ -44,7 +44,18 @@ export const api = {
   complete: (id: string) => post<Session>(`/sessions/${id}/complete`),
   prewarm: (id: string) => post<{ ok: true }>(`/sessions/${id}/prewarm`).catch(() => undefined),
   retry: (id: string, turnIndex?: number) => post<Session>(`/sessions/${id}/retry`, { turnIndex }),
-  rematch: (id: string) => post<Session>(`/sessions/${id}/rematch`),
+  rematch: (id: string, liveCoach?: boolean) => post<Session>(`/sessions/${id}/rematch`, { liveCoach }),
+  setLiveCoach: (id: string, on: boolean) => post<Session>(`/sessions/${id}/live-coach`, { on }),
+  coachTurn: (id: string, idx: number) => post<LiveCoaching>(`/sessions/${id}/turns/${idx}/coach`),
+  retake: (id: string, idx: number, data: { audio?: Blob; keep?: boolean; text: string; vad?: ClientVoiceActivity; frames?: VoiceFrames }) => {
+    const form = new FormData();
+    if (data.audio && data.audio.size) form.append("audio", new File([data.audio], "retake.webm", { type: data.audio.type || "audio/webm" }));
+    if (data.keep === false) form.append("keep", "0");
+    form.append("text", data.text);
+    if (data.vad) form.append("vad", JSON.stringify(data.vad));
+    if (data.frames) form.append("frames", JSON.stringify(data.frames));
+    return req<Turn>(`/sessions/${id}/turns/${idx}/retake`, { method: "POST", body: form });
+  },
   gameTape: (id: string) => post<Session>(`/sessions/${id}/game-tape`),
   attempts: (id: string) => req<AttemptSummary[]>(`/sessions/${id}/attempts`),
   phrases: () => req<Phrase[]>("/phrases"),

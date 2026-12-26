@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { Eye, EyeOff, Loader2, Mic as MicIcon, Square, Volume2, VolumeX, X } from "lucide-react";
+import { Check, Eye, EyeOff, Loader2, Mic as MicIcon, Square, Volume2, VolumeX, X } from "lucide-react";
 import { api } from "../lib/api";
 import { BrowserTranscriber, browserSttSupported, Mic } from "../lib/audio";
 import { SentenceBuffer, Speaker } from "../lib/voice";
 import { getPrefs, usePrefs } from "../lib/prefs";
+import { CoachPause } from "../components/LiveCoach";
+import type { LiveCoaching } from "../../../shared/conversation";
 import { useLoad } from "../lib/hooks";
 import { fmtSeconds } from "../lib/format";
 import { ErrorBox, LevelBadge, Spinner, Switch } from "../components/ui";
@@ -12,7 +14,7 @@ import { FRAMEWORKS, tagById } from "../../../shared/skills";
 import { VOICEPRINT } from "../components/markGeometry";
 import type { AppConfig, Session, Turn } from "../../../shared/types";
 
-type Phase = "loading" | "brief" | "prep" | "them" | "ready" | "listening" | "processing" | "finishing";
+type Phase = "loading" | "brief" | "prep" | "them" | "ready" | "listening" | "processing" | "coaching" | "finishing";
 
 const MAX_TURN_SECONDS = 180;
 
@@ -33,6 +35,9 @@ export default function SessionPage({ config }: { config: AppConfig }) {
   const [typing, setTyping] = useState(false);
   const [typed, setTyped] = useState("");
   const [revealed, setRevealed] = useState<Set<number>>(new Set());
+  // Practice mode: the answer being coached, and a short "good move" note when no pause was needed.
+  const [coach, setCoach] = useState<{ turn: Turn; coaching: LiveCoaching | null } | null>(null);
+  const [goodMove, setGoodMove] = useState<string | null>(null);
 
   const phaseRef = useRef<Phase>("loading");
   const setPhase = (p: Phase) => {
@@ -160,7 +165,7 @@ export default function SessionPage({ config }: { config: AppConfig }) {
       });
       prepSecondsRef.current = undefined;
       appendTurn(turn);
-      await afterUserTurn();
+      await afterAnswer(turn);
     } catch (e) {
       setError((e as Error).message);
       setPhase("ready");
@@ -176,11 +181,41 @@ export default function SessionPage({ config }: { config: AppConfig }) {
       prepSecondsRef.current = undefined;
       setTyped("");
       appendTurn(turn);
-      await afterUserTurn();
+      await afterAnswer(turn);
     } catch (e) {
       setError((e as Error).message);
       setPhase("ready");
     }
+  };
+
+  /**
+   * Practice mode (live coach): check the answer before the other person
+   * replies. Pause only when there's something worth fixing.
+   */
+  const afterAnswer = async (turn: Turn) => {
+    const s = sessionRef.current!;
+    if (!s.brief.liveCoach || s.mode !== "conversation") return afterUserTurn();
+    setPhase("coaching");
+    setGoodMove(null);
+    setCoach({ turn, coaching: null });
+    try {
+      const c = await api.coachTurn(id, turn.idx);
+      if (phaseRef.current !== "coaching") return; // they skipped while it was loading
+      if (!c.stop) {
+        setCoach(null);
+        setGoodMove(c.good || "Good answer. Keep going.");
+        return afterUserTurn();
+      }
+      setCoach({ turn, coaching: c });
+    } catch {
+      // The coach is a bonus: if it fails, the conversation simply continues.
+      setCoach(null);
+      return afterUserTurn();
+    }
+  };
+  const resumeAfterCoaching = () => {
+    setCoach(null);
+    void afterUserTurn();
   };
 
   const afterUserTurn = async () => {
@@ -406,7 +441,7 @@ export default function SessionPage({ config }: { config: AppConfig }) {
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex-1 overflow-y-auto px-[15px] py-8 md:px-[30px]">
             <div className="mx-auto max-w-[760px] space-y-4">
-              {phase === "brief" && <BriefCard session={session} onStart={begin} config={config} />}
+              {phase === "brief" && <BriefCard session={session} onStart={begin} config={config} onSession={updateSession} />}
 
               {phase !== "brief" && b.rematch && b.rematch.gamePlan.length > 0 && (
                 <details className="sheet px-5 py-4 lg:hidden">
@@ -496,12 +531,30 @@ export default function SessionPage({ config }: { config: AppConfig }) {
                 </>
               )}
               {error && session && <ErrorBox message={error} />}
+              {goodMove && phase !== "coaching" && (
+                <div className="flex items-center gap-2 rounded-[15px] bg-good-soft px-4 py-3 text-good-ink" aria-live="polite">
+                  <Check className="size-4 shrink-0" /> <span className="font-semibold">Coach:</span> {goodMove}
+                </div>
+              )}
+              {phase === "coaching" && coach && (
+                <CoachPause
+                  key={coach.turn.idx}
+                  sessionId={id}
+                  turn={coach.turn}
+                  coaching={coach.coaching}
+                  name={b.counterpart.name}
+                  locale={localeRef.current}
+                  config={config}
+                  onRetake={appendTurn}
+                  onContinue={resumeAfterCoaching}
+                />
+              )}
               <div ref={bottom} />
             </div>
           </div>
 
           {/* Dock */}
-          {phase !== "brief" && phase !== "prep" && (
+          {phase !== "brief" && phase !== "prep" && phase !== "coaching" && (
             <div className="rounded-t-[30px] bg-surface px-[15px] pb-5 pt-5" style={{ boxShadow: "0 -3px 14px rgb(0 0 0 / 0.1)" }}>
               <div className="mx-auto flex max-w-[760px] flex-col items-center gap-3">
                 {showFramework && phase === "listening" && (
@@ -688,6 +741,11 @@ function BriefDetails({ session }: { session: Session }) {
   const b = session.brief;
   return (
     <div className="space-y-6">
+      {session.mode === "conversation" && b.liveCoach && (
+        <p className="flex items-center gap-2 text-[12px] font-semibold text-ink">
+          <span className="size-1.5 rounded-full bg-signal" aria-hidden /> Live coach on: it pauses after answers that need fixing
+        </p>
+      )}
       <TargetReminder session={session} />
       {!b.drill && (
         <>
@@ -731,8 +789,22 @@ function BriefDetails({ session }: { session: Session }) {
   );
 }
 
-function BriefCard({ session, onStart, config }: { session: Session; onStart: () => void; config: AppConfig }) {
+function BriefCard({ session, onStart, config, onSession }: { session: Session; onStart: () => void; config: AppConfig; onSession: (s: Session) => void }) {
   const b = session.brief;
+  const [savingCoach, setSavingCoach] = useState(false);
+  const [coachError, setCoachError] = useState<string | null>(null);
+  const toggleCoach = async (on: boolean) => {
+    setSavingCoach(true);
+    setCoachError(null);
+    try {
+      onSession({ ...(await api.setLiveCoach(session.id, on)), turns: session.turns });
+    } catch (e) {
+      const msg = (e as Error).message;
+      setCoachError(/404|not found/i.test(msg) ? "The server is running an older version. Restart it (stop it, then npm start) and try again." : `Couldn't change this: ${msg}`);
+    } finally {
+      setSavingCoach(false);
+    }
+  };
   const [starting, setStarting] = useState(false);
   return (
     <div className="sheet fade-up p-6 md:p-10">
@@ -772,6 +844,20 @@ function BriefCard({ session, onStart, config }: { session: Session; onStart: ()
           <BriefDetails session={session} />
         )}
       </div>
+      {session.mode === "conversation" && (
+        <div className="mt-8 flex items-start justify-between gap-6 rounded-[15px] border border-line p-5">
+          <div>
+            <div className="font-display text-[16px] font-semibold tracking-[-0.4px] text-ink">Coach me live</div>
+            <p className="mt-1 max-w-[56ch] text-ink-2">
+              {b.liveCoach
+                ? "Practice mode. After an answer that needs fixing, the conversation pauses: you see the correct English and what wins at that moment, say it, then continue."
+                : "Off: a real attempt with no pauses. Your coach reviews everything at the end, and the score is a clean test."}
+            </p>
+            {coachError && <p className="mt-2 text-bad" role="alert">{coachError}</p>}
+          </div>
+          <Switch value={!!b.liveCoach} onChange={(v) => { if (!savingCoach) void toggleCoach(v); }} label="Coach me live" />
+        </div>
+      )}
       <div className="mt-8 rounded-[15px] bg-bg p-5 text-ink-2">
         <div className="font-display text-[16px] font-semibold tracking-[-0.4px] text-ink">How this works</div>
         <ul className="mt-2 list-disc space-y-1.5 pl-5 marker:text-signal">

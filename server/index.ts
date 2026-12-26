@@ -31,6 +31,7 @@ import { parseFrames } from "../shared/voice";
 import { computeMetrics } from "../shared/metrics";
 import type { BuildPrompt, LineItem } from "../shared/plan";
 import { attemptsOf } from "./coach/gametape";
+import { coachTurn, retakeTurn, setLiveCoach } from "./coach/live";
 import { createWorkshop, getWorkshop, gradeWorkshop, listWorkshops } from "./coach/workshop";
 import { buildPlan, buildPrompts, evaluateRep, linesForSession, linesForTarget, masterTarget, planView, selectTarget, startPlanSession } from "./coach/plan";
 import type { AppConfig, CreateSessionRequest, Dashboard, Phrase, Profile, ProgressData, RetryEvaluation } from "../shared/types";
@@ -282,7 +283,32 @@ api.delete("/recordings", (c) => {
 });
 
 api.post("/sessions/:id/complete", async (c) => c.json(await completeSession(c.req.param("id"))));
-api.post("/sessions/:id/rematch", async (c) => c.json(await createRematch(c.req.param("id"))));
+api.post("/sessions/:id/rematch", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { liveCoach?: boolean };
+  return c.json(await createRematch(c.req.param("id"), { liveCoach: body.liveCoach }));
+});
+api.post("/sessions/:id/live-coach", async (c) => {
+  const { on } = (await c.req.json()) as { on: boolean };
+  return c.json(setLiveCoach(c.req.param("id"), !!on));
+});
+/** Practice mode: coach the answer that was just given. */
+api.post("/sessions/:id/turns/:idx/coach", async (c) => c.json(await coachTurn(c.req.param("id"), Number(c.req.param("idx")))));
+/** Practice mode: redo a coached answer before the other person replies. */
+api.post("/sessions/:id/turns/:idx/retake", async (c) => {
+  const form = await c.req.parseBody();
+  const { text, words, sttSource, audio, audioBytes } = await hear(form);
+  const vad = typeof form.vad === "string" ? (JSON.parse(form.vad) as ClientVoiceActivity) : null;
+  return c.json(
+    retakeTurn(c.req.param("id"), Number(c.req.param("idx")), {
+      text,
+      words,
+      vad,
+      frames: parseFrames(form.frames),
+      sttSource,
+      audio: audio && audioBytes && form.keep !== "0" ? { bytes: audioBytes, mime: audio.type } : null,
+    }),
+  );
+});
 api.post("/sessions/:id/game-tape", async (c) => c.json(await ensureGameTape(c.req.param("id"))));
 api.get("/sessions/:id/attempts", (c) => c.json(attemptsOf(c.req.param("id"))));
 api.post("/sessions/:id/retry", async (c) => {

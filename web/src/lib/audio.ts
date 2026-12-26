@@ -73,6 +73,8 @@ export class Mic {
   private frameDb: number[] = [];
   private frameF0: number[] = [];
   onLevel: (level: number) => void = () => {};
+  /** Every frame while recording: loudness (dBFS) and pitch (Hz, 0 = unvoiced). Drives live pitch drawing. */
+  onFrame: (db: number, f0: number) => void = () => {};
 
   get isOpen() {
     return !!this.stream;
@@ -120,6 +122,7 @@ export class Mic {
       this.onLevel(Math.min(1, rms / 0.12));
       this.frameDb.push(Math.round(20 * Math.log10(rms + 1e-9) * 10) / 10);
       this.frameF0.push(voiced ? detectPitch(buf, this.ctx!.sampleRate) : 0);
+      this.onFrame(this.frameDb[this.frameDb.length - 1], this.frameF0[this.frameF0.length - 1]);
 
       if (voiced) {
         this.voiceRun++;
@@ -272,4 +275,31 @@ export class BrowserTranscriber {
     this.rec?.abort();
     this.rec = null;
   }
+}
+
+/**
+ * Measures loudness and pitch of a recorded clip (e.g. the model voice) with
+ * the same 40 ms frames and pitch tracker used on the microphone, so the two
+ * pitch lines can be drawn side by side.
+ */
+export async function analyseClip(blob: Blob): Promise<VoiceFrames> {
+  const ctx = new OfflineAudioContext(1, 1, 44100);
+  const audio = await ctx.decodeAudioData(await blob.arrayBuffer());
+  const data = audio.getChannelData(0);
+  const size = 2048;
+  const hop = Math.round((audio.sampleRate * FRAME_MS) / 1000);
+  const db: number[] = [];
+  const f0: number[] = [];
+  let floor = 0.008;
+  for (let start = 0; start + size <= data.length; start += hop) {
+    const buf = data.subarray(start, start + size);
+    let sum = 0;
+    for (let i = 0; i < size; i++) sum += buf[i] * buf[i];
+    const rms = Math.sqrt(sum / size);
+    const voiced = rms > Math.max(0.012, floor * 2.6);
+    if (!voiced) floor = floor * 0.97 + rms * 0.03;
+    db.push(Math.round(20 * Math.log10(rms + 1e-9) * 10) / 10);
+    f0.push(voiced ? detectPitch(new Float32Array(buf), audio.sampleRate) : 0);
+  }
+  return { hopMs: FRAME_MS, db, f0 };
 }

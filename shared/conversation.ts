@@ -94,7 +94,30 @@ export type RematchResult = z.infer<typeof RematchResultSchema>;
 export interface AttemptSummary {
   id: string;
   attempt: number;
+  /** Played in practice mode with the live coach: not a clean test. */
+  coached: boolean;
   score: number | null;
   status: string;
   createdAt: string;
 }
+
+// ── Live coaching ──────────────────────────────────────────────────────────
+// In practice mode the coach checks each answer the moment it's given. When
+// something is worth fixing, the conversation pauses: the learner sees the
+// correct English of what they said AND the line that wins at that moment,
+// says it, and the conversation continues from the better line.
+
+export const LiveCoachingSchema = z.object({
+  stop: z.boolean().describe("true when this answer has a mistake worth pausing for (wrong English that a listener notices, or a move that loses ground). false when it's good enough to keep going."),
+  correct: z.string().describe("Their exact answer with only the English fixed (grammar, word choice, fillers removed). Same ideas, same order. Spoken English."),
+  win: z.string().describe("What a strong communicator would say at this exact moment to win, in the learner's voice: short, spoken, one level above them. Can change order and content."),
+  why: z.string().describe("Why that wins here: what the other person needs or feels right now. Under 25 words, plain English."),
+  move: z.enum(CONVERSATION_MOVE_IDS),
+  fixes: z.array(z.object({ wrong: z.string(), right: z.string() })).describe("Up to 3 specific language fixes from their answer, most important first. Empty if none."),
+  good: z.string().describe("If stop is false: what they did well, under 12 words. Otherwise empty."),
+});
+export type LiveCoaching = z.infer<typeof LiveCoachingSchema> & {
+  /** What they first said, when they redid the answer after coaching. */
+  original?: string;
+  retake?: { said: string; passed: boolean };
+};

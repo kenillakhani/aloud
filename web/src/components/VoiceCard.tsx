@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import { readVoice, type VoiceMetrics } from "../../../shared/voice";
 
 const DOT = { good: "bg-good", ok: "bg-ink-2", work: "bg-bad" } as const;
@@ -22,9 +23,14 @@ export function VoiceCard({ voice }: { voice: VoiceMetrics | null | undefined })
         ))}
       </div>
       {worst && (
-        <div className="border-t border-line bg-bg px-5 py-4">
-          <span className="font-semibold text-ink">Try this: </span>
-          <span className="text-ink-2">{worst.tip}</span>
+        <div className="flex flex-wrap items-center gap-3 border-t border-line bg-bg px-5 py-4">
+          <span className="flex-1">
+            <span className="font-semibold text-ink">Try this: </span>
+            <span className="text-ink-2">{worst.tip}</span>
+          </span>
+          <Link to="/voice" className="btn btn-ghost btn-sm">
+            Train it in the voice gym
+          </Link>
         </div>
       )}
     </div>

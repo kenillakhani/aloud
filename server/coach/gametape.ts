@@ -96,9 +96,10 @@ export function rematchBrief(source: Session): { brief: Session["brief"]; info: 
     previousScore: source.overallScore,
     gamePlan: source.gameTape?.game_plan ?? [],
   };
-  const { rematch: _old, retry: _retry, ...rest } = source.brief;
+  const { rematch: _old, retry: _retry, liveCoach: _live, ...rest } = source.brief;
   void _old;
   void _retry;
+  void _live;
   // The opener is always the counterpart's first line from the original.
   const opener = source.turns[0]?.role === "counterpart" ? source.turns[0].text : rest.opener;
   // A replayed benchmark is practice, not a new baseline: keep only practice links to the plan.
@@ -117,5 +118,8 @@ export function attemptsOf(sessionId: string): AttemptSummary[] {
       ORDER BY created_at ASC`,
     root,
     root,
-  ).map((r) => ({ id: r.id, attempt: json<Session["brief"]>(r.brief)?.rematch?.attempt ?? 1, score: r.overall_score, status: r.status, createdAt: r.created_at }));
+  ).map((r) => {
+    const brief = json<Session["brief"]>(r.brief);
+    return { id: r.id, attempt: brief?.rematch?.attempt ?? 1, coached: !!brief?.liveCoach, score: r.overall_score, status: r.status, createdAt: r.created_at };
+  });
 }

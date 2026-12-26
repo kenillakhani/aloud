@@ -51,6 +51,7 @@ export function AttemptsStrip({ sessionId }: { sessionId: string }) {
             style={a.id === sessionId ? undefined : { background: "rgb(255 255 255 / 0.12)" }}
           >
             #{a.attempt} · {a.score !== null ? a.score.toFixed(1) : a.status === "active" ? "in progress" : "–"}
+            {a.coached && " · coached"}
           </button>
         </span>
       ))}
@@ -203,6 +204,11 @@ export function TurnByTurn({ session, tape, evidence }: { session: Session; tape
                   </span>
                 )}
               </div>
+              {t.coaching?.original && (
+                <p className="mb-2 text-[12px] text-muted">
+                  <span className="font-semibold">First try, before the coach:</span> <span className="line-through decoration-bad/50">{t.coaching.original}</span>
+                </p>
+              )}
               <HighlightedText text={t.text} evidence={evidence.filter((e) => e.turn === t.idx)} />
               {t.audio && <AudioClip className="mt-3 max-w-[340px]" src={api.audioUrl(session.id, t.idx)} fallbackSeconds={t.metrics?.speakingSeconds} />}
             </div>

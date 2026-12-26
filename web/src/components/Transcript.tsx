@@ -87,6 +87,11 @@ export function TranscriptView({
                 </span>
               )}
             </div>
+            {t.role === "user" && t.coaching?.original && (
+              <p className="mb-2 text-[12px] text-muted">
+                <span className="font-semibold">First try, before the coach:</span> <span className="line-through decoration-bad/50">{t.coaching.original}</span>
+              </p>
+            )}
             {t.role === "user" && highlight ? <HighlightedText text={t.text} evidence={evidence.filter((e) => e.turn === t.idx)} /> : t.text}
             {sessionId && t.role === "user" && t.audio && (
               <AudioClip className="mt-3 max-w-[340px]" src={api.audioUrl(sessionId, t.idx)} fallbackSeconds={t.metrics?.speakingSeconds} />

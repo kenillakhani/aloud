@@ -286,3 +286,92 @@ export function parseFrames(raw: unknown): VoiceFrames | null {
     return null;
   }
 }
+
+// ── Prosody: the shape of a phrase ─────────────────────────────────────────
+// Used by the voice gym for instant feedback (no server round trip). Measured
+// from the learner's own recordings, the three things that make a voice sound
+// flat or choppy are: a narrow pitch range inside each phrase, statements that
+// don't fall at the end, and short stop-start phrases.
+
+export interface PhraseShape {
+  startMs: number;
+  endMs: number;
+  /** Pitch range inside the phrase (10th–90th percentile), semitones. */
+  rangeSt: number | null;
+  /** Pitch of the last quarter vs the rest, semitones. Negative = falls (a statement that lands). */
+  endingSt: number | null;
+  /** Points to draw: time (ms) and semitones relative to the speaker's median. */
+  points: { t: number; st: number }[];
+}
+
+export interface Prosody {
+  phrases: PhraseShape[];
+  /** Median phrase length, seconds. Natural speech: ~2.5–3 s. */
+  phraseSeconds: number | null;
+  /** Median pitch range across phrases. Natural, engaged speech: ~6–9 semitones. */
+  rangeSt: number | null;
+  /** How the last phrase ends. */
+  finalEndingSt: number | null;
+  medianHz: number | null;
+}
+
+const pct = (xs: number[], p: number) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s[Math.min(s.length - 1, Math.max(0, Math.round((p / 100) * (s.length - 1))))];
+};
+
+export function prosody(frames: VoiceFrames): Prosody {
+  const empty: Prosody = { phrases: [], phraseSeconds: null, rangeSt: null, finalEndingSt: null, medianHz: null };
+  const n = Math.min(frames.db.length, frames.f0.length);
+  const voicedIdx = Array.from({ length: n }, (_, i) => i).filter((i) => frames.f0[i] > 0);
+  if (voicedIdx.length < 8) return empty;
+  const level = median(voicedIdx.map((i) => frames.db[i]));
+  const center = median(voicedIdx.map((i) => frames.f0[i]));
+  const speaking = Array.from({ length: n }, (_, i) => frames.db[i] > level - 18);
+  const gap = Math.ceil(280 / frames.hopMs);
+  const runs: [number, number][] = [];
+  let start = -1;
+  let quiet = 0;
+  for (let i = 0; i < n; i++) {
+    if (speaking[i]) {
+      if (start < 0) start = i;
+      quiet = 0;
+    } else if (start >= 0 && ++quiet >= gap) {
+      runs.push([start, i - quiet]);
+      start = -1;
+      quiet = 0;
+    }
+  }
+  if (start >= 0) runs.push([start, n - 1 - quiet]);
+
+  const phrases: PhraseShape[] = runs
+    .filter(([a, b]) => (b - a + 1) * frames.hopMs >= 240)
+    .map(([a, b]) => {
+      const pts: { t: number; st: number }[] = [];
+      for (let i = a; i <= b; i++) {
+        if (frames.f0[i] <= 0) continue;
+        const st = 12 * Math.log2(frames.f0[i] / center);
+        if (Math.abs(st) <= 10) pts.push({ t: i * frames.hopMs, st });
+      }
+      let rangeSt: number | null = null;
+      let endingSt: number | null = null;
+      if (pts.length >= 5) {
+        const local = median(pts.map((p) => p.st));
+        const rel = pts.map((p) => p.st - local);
+        rangeSt = r1(pct(rel, 90) - pct(rel, 10));
+        const tail = Math.max(2, Math.floor(rel.length / 4));
+        endingSt = r1(median(rel.slice(-tail)) - median(rel.slice(0, rel.length - tail)));
+      }
+      return { startMs: a * frames.hopMs, endMs: (b + 1) * frames.hopMs, rangeSt, endingSt, points: pts };
+    });
+  if (!phrases.length) return { ...empty, medianHz: Math.round(center) };
+  const ranges = phrases.map((p) => p.rangeSt).filter((x): x is number => x !== null);
+  const last = [...phrases].reverse().find((p) => p.endingSt !== null);
+  return {
+    phrases,
+    phraseSeconds: r1(median(phrases.map((p) => (p.endMs - p.startMs) / 1000))),
+    rangeSt: ranges.length ? r1(median(ranges)) : null,
+    finalEndingSt: last?.endingSt ?? null,
+    medianHz: Math.round(center),
+  };
+}

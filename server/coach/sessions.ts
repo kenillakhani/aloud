@@ -34,7 +34,7 @@ import {
 import { deleteSessionAudio, turnAudio } from "../audio";
 import { activeTargetInfo, focusInstructions, getPlan, onPlanSessionComplete, recordObservedTarget, saveAnalysisLines } from "./plan";
 import { AREA_LABEL } from "../../shared/plan";
-import { RematchResultSchema, type GameTape } from "../../shared/conversation";
+import { RematchResultSchema, type GameTape, type LiveCoaching } from "../../shared/conversation";
 import { generateGameTape, rematchBrief, rematchInstructions, saveGameTape } from "./gametape";
 import { getProfile, saveProfile } from "../engine/profile";
 import { applyAnalysis, effectiveLevel, getLevel, getWeaknesses, getWorkout, getRatings, localDate } from "../engine/progression";
@@ -83,8 +83,8 @@ function getRow(id: string): SessionRow {
 }
 
 function getTurns(id: string): Turn[] {
-  return all<{ idx: number; role: Turn["role"]; text: string; metrics: string | null; stt_source: string | null; audio: string | null; created_at: string }>(
-    "SELECT idx, role, text, metrics, stt_source, audio, created_at FROM turns WHERE session_id = ? ORDER BY idx",
+  return all<{ idx: number; role: Turn["role"]; text: string; metrics: string | null; stt_source: string | null; audio: string | null; coaching: string | null; created_at: string }>(
+    "SELECT idx, role, text, metrics, stt_source, audio, coaching, created_at FROM turns WHERE session_id = ? ORDER BY idx",
     id,
   ).map((t) => ({
     idx: t.idx,
@@ -93,6 +93,7 @@ function getTurns(id: string): Turn[] {
     metrics: json<SpeechMetrics>(t.metrics),
     sttSource: t.stt_source,
     audio: !!t.audio,
+    coaching: json<LiveCoaching>(t.coaching),
     createdAt: t.created_at,
   }));
 }
@@ -502,7 +503,7 @@ function transcriptBlock(session: Session, turns = session.turns): string {
     .map((t) =>
       t.role === "counterpart"
         ? `[T${t.idx}] ${c.name}${c.role !== c.name ? ` (${c.role})` : ""}: "${t.text}"`
-        : `[T${t.idx}] LEARNER: "${t.text}"\n${describeMetrics(t.metrics, t.sttSource)}`,
+        : `[T${t.idx}] LEARNER: "${t.text}"${t.coaching?.original ? `\n     (redone after live coaching; first try was: "${t.coaching.original}")` : ""}\n${describeMetrics(t.metrics, t.sttSource)}`,
     )
     .join("\n");
 }
@@ -563,7 +564,7 @@ ${transcriptBlock(session)}
 
 SESSION DELIVERY TOTALS
 ${agg ? describeMetrics(agg).trim() : "n/a"}
-${focus ? `\n${focus}\n` : ""}${rematch ? `\n${rematch}\n` : ""}${beginner ? "\nThis learner is a beginner: give at most 2 priorities, in the simplest words, and keep every example short.\n" : ""}
+${focus ? `\n${focus}\n` : ""}${rematch ? `\n${rematch}\n` : ""}${session.turns.some((t) => t.coaching?.original) ? "\nThis was a COACHED PRACTICE session: some answers were redone right after live coaching (their first try is shown). Score the conversation as it finally went, and say in progress_note how many answers needed a redo and what kept coming up.\n" : ""}${beginner ? "\nThis learner is a beginner: give at most 2 priorities, in the simplest words, and keep every example short.\n" : ""}
 Analyse this session and coach the learner.`,
   })) as Analysis;
   if (out.focus_result && target) out.focus_target = target;
@@ -699,13 +700,15 @@ Write the updated notes.`,
 // ── Retry loop ────────────────────────────────────────────────────────────
 
 /** Plays a finished conversation (or drill) again, with the game plan from its tape. */
-export async function createRematch(sourceId: string): Promise<Session> {
+export async function createRematch(sourceId: string, opts: { liveCoach?: boolean } = {}): Promise<Session> {
   let source = loadSession(sourceId);
   if (source.mode === "conversation" && !source.gameTape && source.status === "complete") {
     saveGameTape(source.id, await generateGameTape(source));
     source = loadSession(sourceId);
   }
   const { brief } = rematchBrief(source);
+  // Rematches start in practice mode (coach pauses after each answer); switch it off on the brief for a real attempt.
+  brief.liveCoach = opts.liveCoach ?? true;
   return loadSession(
     insertSession({
       mode: source.mode,

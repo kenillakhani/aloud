@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkLine, masteryOf, words, type RepRow } from "../shared/plan";
-import { classifyPause, computeVoice, readVoice } from "../shared/voice";
+import { classifyPause, computeVoice, prosody, readVoice } from "../shared/voice";
 
 describe("checkLine", () => {
   const item = { right: "My demo didn't go as planned.", key: "didn't go" };
@@ -100,5 +100,35 @@ describe("voice", () => {
     const v = computeVoice({ frames: { hopMs: 40, db, f0 } })!;
     expect(v.endDropDb!).toBeGreaterThan(8);
     expect(readVoice(v).find((r) => r.key === "endings")?.band).toBe("work");
+  });
+});
+
+describe("prosody", () => {
+  // 40 ms frames: a voiced phrase with a given pitch shape, then silence.
+  const phrase = (hz: (k: number, len: number) => number, len: number) => ({
+    db: Array.from({ length: len }, () => -30),
+    f0: Array.from({ length: len }, (_, k) => Math.round(hz(k, len))),
+  });
+  const silence = (len: number) => ({ db: Array(len).fill(-75), f0: Array(len).fill(0) });
+  const join = (...parts: { db: number[]; f0: number[] }[]) => ({ hopMs: 40, db: parts.flatMap((p) => p.db), f0: parts.flatMap((p) => p.f0) });
+
+  it("sees a statement that falls at the end, and one that stays flat", () => {
+    const falling = prosody(join(phrase((k, n) => (k < n * 0.7 ? 130 : 130 * 2 ** (-4 / 12)), 50)));
+    const flat = prosody(join(phrase(() => 125, 50)));
+    expect(falling.finalEndingSt!).toBeLessThan(-2.5);
+    expect(flat.finalEndingSt).toBe(0);
+  });
+
+  it("measures pitch range inside a phrase", () => {
+    const lively = prosody(join(phrase((k) => 120 * 2 ** ((5 * Math.sin(k / 4)) / 12), 60)));
+    expect(lively.rangeSt!).toBeGreaterThan(7);
+  });
+
+  it("splits choppy speech into short phrases", () => {
+    const choppy = prosody(join(phrase(() => 120, 30), silence(10), phrase(() => 120, 30), silence(10), phrase(() => 120, 30)));
+    const flowing = prosody(join(phrase(() => 120, 80)));
+    expect(choppy.phrases).toHaveLength(3);
+    expect(choppy.phraseSeconds).toBe(1.2);
+    expect(flowing.phraseSeconds).toBe(3.2);
   });
 });

@@ -129,6 +129,11 @@ export default function PlanPage() {
                 <button className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => act("conversation", () => api.planSession("conversation", active.id))}>
                   {busy === "conversation" ? <Loader2 className="size-4 animate-spin" /> : null} Just a conversation
                 </button>
+                {active.area === "voice" && (
+                  <button className="btn btn-ghost btn-sm" onClick={() => navigate("/voice")}>
+                    Voice gym
+                  </button>
+                )}
                 {active.area === "thinking" && (
                   <button className="btn btn-ghost btn-sm" onClick={() => navigate("/workshop")}>
                     Sentence workshop

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BookOpen, Crosshair, Hammer, Loader2, MessageSquare, Zap } from "lucide-react";
+import { AudioLines, BookOpen, Crosshair, Hammer, Loader2, MessageSquare, Zap } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 import { api } from "../lib/api";
 import { useLoad } from "../lib/hooks";
@@ -183,12 +183,15 @@ function QuickPractice({ pending, start }: { pending: string | null; start: Retu
           <span className="t-h6 mt-4 font-display font-semibold text-ink">A conversation for your weak spots</span>
           <span className="mt-1 text-pretty text-ink-2">A new conversation built around what you find hardest.</span>
         </button>
-        <Link to="/phrases" className={tile}>
+        <button className={tile} onClick={() => navigate("/voice")}>
           <span className="icon-btn">
-            <BookOpen className="size-4" />
+            <AudioLines className="size-4" />
           </span>
-          <span className="t-h6 mt-4 font-display font-semibold text-ink">Your phrasebook</span>
-          <span className="mt-1 text-pretty text-ink-2">Phrases you saved from feedback, and a drill that makes you use them.</span>
+          <span className="t-h6 mt-4 font-display font-semibold text-ink">Voice gym</span>
+          <span className="mt-1 text-pretty text-ink-2">Melody, endings that land, and one breath per idea, with your pitch line live as you speak.</span>
+        </button>
+        <Link to="/phrases" className="col-span-full flex items-center gap-2 px-6 py-4 text-ink-2 transition-colors duration-300 hover:bg-bg">
+          <BookOpen className="size-4" /> Your phrasebook: phrases you saved from feedback
         </Link>
       </div>
       <div className="card flex flex-col p-6">

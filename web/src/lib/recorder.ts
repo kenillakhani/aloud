@@ -15,7 +15,14 @@ export interface Recording {
  * starts, Space again stops. Returns the audio, voice frames and the browser's
  * transcript (used when Deepgram isn't configured).
  */
-export function useRecorder(opts: { locale: string; onDone: (r: Recording) => void; enabled: boolean; maxSeconds?: number }) {
+export function useRecorder(opts: {
+  locale: string;
+  onDone: (r: Recording) => void;
+  enabled: boolean;
+  maxSeconds?: number;
+  /** Called on every ~40 ms frame while recording (for live pitch drawing). */
+  onFrame?: (db: number, f0: number) => void;
+}) {
   const mic = useRef(new Mic());
   const stt = useRef<BrowserTranscriber | null>(null);
   const [state, setState] = useState<"idle" | "recording" | "stopping">("idle");
@@ -31,6 +38,7 @@ export function useRecorder(opts: { locale: string; onDone: (r: Recording) => vo
   useEffect(() => {
     const m = mic.current;
     m.onLevel = setLevel;
+    m.onFrame = (db, f0) => optsRef.current.onFrame?.(db, f0);
     return () => {
       if (timer.current) clearInterval(timer.current);
       stt.current?.abort();

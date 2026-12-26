@@ -4,7 +4,7 @@ import type { CategoryId, Counterpart, DrillType, Level } from "./scenarios";
 import type { SpeechMetrics } from "./metrics";
 import type { PersonaId } from "./personas";
 import type { Level as LearnerLevel, Plan, PlanTarget } from "./plan";
-import type { GameTape, RematchInfo, RematchResult } from "./conversation";
+import type { GameTape, LiveCoaching, RematchInfo, RematchResult } from "./conversation";
 
 // ── Structured output schemas (used by the server for Claude, by the client for types) ──
 
@@ -144,6 +144,8 @@ export interface SessionBrief {
   plan?: PlanSessionInfo;
   /** Set when this is a rematch: the same conversation played again with a game plan. */
   rematch?: RematchInfo;
+  /** Practice mode: pause after each answer that needs fixing, and redo it before continuing. */
+  liveCoach?: boolean;
 }
 
 export interface PlanSessionInfo {
@@ -164,6 +166,8 @@ export interface Turn {
   sttSource: string | null;
   /** A recording of this (user) turn is stored and can be played back. */
   audio: boolean;
+  /** Live coaching given right after this answer (practice mode). */
+  coaching?: LiveCoaching | null;
   createdAt: string;
 }
 
